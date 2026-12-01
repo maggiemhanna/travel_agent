@@ -1,5 +1,12 @@
 # 🌐 Travel Agent Web Frontend (`frontend`)
 
+## Outline
+
+- [Key Components & Features](#-key-components--features)
+- [12-Factor Runtime Configuration & Multi-Region Routing](#%EF%B8%8F-12-factor-runtime-configuration--multi-region-routing)
+- [Directory Structure](#-directory-structure)
+- [Running & Testing Locally](#-running--testing-locally)
+
 The **Web Frontend** is a single-page React + Vite application (`:5173` locally, Nginx `:8080` on Google Cloud Run) providing interactive flight search, manual parameter filtering, paginated results, and an embedded conversational **ChatWidget**.
 
 ---
@@ -19,7 +26,8 @@ The **Web Frontend** is a single-page React + Vite application (`:5173` locally,
   - **Independent Feature Isolation**: Network or backend errors from `conversational-app` are caught and shown gracefully inside the chat widget without interrupting flight search or manual filtering in `App.jsx`.
 - **Versioned API Client, Cross-Region Backend Failover & Price Helper ([`src/apiClient.js`](src/apiClient.js))**:
   - Centralizes the canonical `/api/v1` API prefix (`API_V1_PREFIX`), runtime URL resolution (`resolveBackendUrl`), multi-currency price parsing (`parseFlightPrice` across `EUR`, `USD`, `$`, `€`, `£` for local filter sync), and wraps backend `POST /api/v1/run-*` calls from [`src/App.jsx`](src/App.jsx) and [`src/ChatWidget.jsx`](src/ChatWidget.jsx) with `postWithRegionalFailover()`.
-  - When a secondary regional backend URL is configured (`VITE_FLIGHTS_SEARCH_FALLBACK_API_URL` / `VITE_CONVERSATIONAL_FALLBACK_API_URL`, pointing to `europe-west1` in `prod`), network errors (`TypeError` / connection drop) or transient upstream gateway failures (`HTTP 502`, `503`, `504`) on the primary `europe-west9` backend automatically fail over to the warm `europe-west1` backend transparently—while never double-sending client validation errors (`HTTP 4xx`).
+  - Each attempt uses an `AbortController` bounded by `DEFAULT_REQUEST_TIMEOUT_MS` (`12000` ms, 12 seconds per attempt) so primary + warm-secondary failover completes within `<= 24` seconds (honoring the documented `<= 25s` regional failover RTO rather than waiting for Cloud Run's 300s request ceiling).
+  - When a secondary regional backend URL is configured (`VITE_FLIGHTS_SEARCH_FALLBACK_API_URL` / `VITE_CONVERSATIONAL_FALLBACK_API_URL`, pointing to `europe-west1` in `prod`), request timeouts (`AbortError`), network errors (`TypeError` / connection drop), or transient upstream gateway failures (`HTTP 502`, `503`, `504`) on the primary `europe-west9` backend automatically fail over to the warm `europe-west1` backend transparently—while never double-sending client validation errors (`HTTP 4xx`).
 
 ---
 
@@ -47,17 +55,20 @@ Because the user's browser invokes the public CORS-protected backend URLs direct
 frontend/
 ├── src/
 │   ├── App.jsx              # Flight search form, manual filters & paginated itinerary cards
+│   ├── App.test.jsx         # Vitest + React Testing Library UI tests for App.jsx
 │   ├── ChatWidget.jsx       # Conversational AI assistant & dynamic UI state sync
-│   ├── apiClient.js         # Runtime URL resolution, cross-region POST failover & price helper
-│   ├── apiClient.test.js    # Unit & fault-injection tests for URL resolution, regional failover & price parsing
+│   ├── ChatWidget.test.jsx  # Vitest + React Testing Library UI tests for ChatWidget.jsx
+│   ├── apiClient.js         # Runtime URL resolution, timeout-bounded cross-region POST failover & price helper
+│   ├── apiClient.test.js    # Unit & fault-injection tests for URL resolution, timeout failover & price parsing
+│   ├── testSetup.js         # Vitest global setup registering @testing-library/jest-dom matchers
 │   ├── index.css            # Application & ChatWidget styling
 │   └── main.jsx             # React root entrypoint
 ├── index.html               # Loads /env-config.js before mounting React bundle
 ├── Dockerfile               # Multi-stage Node test/build + Nginx runtime /env-config.js generator
 ├── nginx.conf.template      # Cloud Run Nginx config ($PORT, /healthz, /readyz, SPA fallback & no-store env-config)
 ├── .env.example             # Template local primary & optional fallback backend API URLs
-├── package.json             # Dependencies, test & Vite scripts
-└── vite.config.js           # Vite dev/build configuration
+├── package.json             # Dependencies, test (Node + Vitest) & Vite scripts
+└── vite.config.js           # Vite dev/build & Vitest jsdom test configuration
 ```
 
 ---
@@ -69,8 +80,12 @@ cd frontend
 cp -n .env.example .env
 npm install
 
-# Run offline failover & price-parsing unit tests
+# Run all tests (API client unit tests + React UI component tests)
 npm test
+
+# Run suites individually
+npm run test:unit   # node --test src/apiClient.test.js
+npm run test:ui     # vitest run (src/*.test.jsx)
 
 # Start Vite dev server on http://localhost:5173
 npm run dev
