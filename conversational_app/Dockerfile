@@ -14,6 +14,7 @@ RUN groupadd -r appgroup && useradd -r -g appgroup -d /app -s /sbin/nologin appu
 # Install pinned runtime dependencies reproducibly
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir google-cloud-aiplatform==1.148.1 && \
     pip install --no-cache-dir -r requirements.txt
 
 # Copy application source (includes orchestrator workflow and all sub_agents)
