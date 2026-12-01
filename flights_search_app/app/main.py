@@ -1,7 +1,9 @@
 # Copyright (c) 2024 Maggie Mhanna
 # All rights reserved.
 
+from contextlib import asynccontextmanager
 import json
+import math
 import os
 from typing import Any, Dict, List
 from uuid import uuid4
@@ -15,8 +17,11 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 
 from app.agent import app, fallback_app, flights_search
+from app.app_utils.circuit_breaker import CircuitBreaker, CircuitBreakerOpenError
 from app.config import (
     ALLOWED_ORIGINS,
+    CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+    CIRCUIT_BREAKER_RECOVERY_SECONDS,
     FLIGHTS_SEARCH_FALLBACK_MODEL,
     FLIGHTS_SEARCH_MODEL,
     HOST,
@@ -30,7 +35,11 @@ from app.app_utils.health import (
     build_liveness_payload,
     evaluate_readiness,
 )
-from app.app_utils.logging import format_dict_for_logs, setup_logging
+from app.app_utils.logging import (
+    format_dict_for_logs,
+    sanitize_request_metadata,
+    setup_logging,
+)
 from app.app_utils.versioning import (
     API_V1_PREFIX,
     API_VERSION,
@@ -44,11 +53,32 @@ logger = setup_logging(name=__name__)
 APP_NAME = "flights_search"
 SERVICE_NAME = "flights-search-app"
 
+primary_circuit_breaker = CircuitBreaker(
+    name="flights_search_primary",
+    failure_threshold=CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+    recovery_timeout_seconds=CIRCUIT_BREAKER_RECOVERY_SECONDS,
+)
+fallback_circuit_breaker = CircuitBreaker(
+    name="flights_search_fallback",
+    failure_threshold=CIRCUIT_BREAKER_FAILURE_THRESHOLD,
+    recovery_timeout_seconds=CIRCUIT_BREAKER_RECOVERY_SECONDS,
+)
+
+
+@asynccontextmanager
+async def _lifespan(_fastapi_app: FastAPI):
+    """Reset circuit breakers cleanly on FastAPI startup."""
+    primary_circuit_breaker.reset()
+    fallback_circuit_breaker.reset()
+    yield
+
+
 # --- FastAPI Application ---
 api = FastAPI(
     title="Flights Search Agent Service",
     description="API for running the Flights Search Agent.",
     version=API_VERSION,
+    lifespan=_lifespan,
 )
 
 api.add_middleware(
@@ -145,35 +175,73 @@ async def _run_with_app(initial_state: dict, target_app) -> List[Dict[str, Any]]
     return parsed_responses
 
 async def execute_agent_run(user_input: FlightsSearchInput) -> List[Dict[str, Any]]:
-    """Executes the flight search agent runner with automatic backup model failover."""
+    """Executes the flight search agent runner with circuit-breaker-guarded backup failover.
+
+    Args:
+        user_input: Validated ``FlightsSearchInput`` payload.
+
+    Returns:
+        List of parsed response dictionaries produced by the agent runner.
+
+    Raises:
+        CircuitBreakerOpenError: When all configured model circuits are open.
+        Exception: Re-raises the upstream error if execution fails across all
+            configured models.
+    """
     initial_state = user_input.model_dump()
+    primary_retry_after: float | None = None
 
     try:
-        parsed_responses = await _run_with_app(initial_state, app)
+        parsed_responses = await primary_circuit_breaker.call(
+            _run_with_app, initial_state, app
+        )
         logger.info(f"--- Agent Response ---\n{format_dict_for_logs(parsed_responses)}")
         return parsed_responses
     except Exception as primary_err:
+        if isinstance(primary_err, CircuitBreakerOpenError):
+            primary_retry_after = primary_err.retry_after_seconds
+
         if fallback_app is None:
             logger.error(
                 f"An error occurred during agent execution (no fallback configured): {primary_err}",
-                exc_info=True,
+                exc_info=not isinstance(primary_err, CircuitBreakerOpenError),
             )
             raise
 
         logger.warning(
-            "Primary model '%s' failed (%s: %s). Failing over to backup model '%s'.",
+            "Primary model '%s' unavailable (%s: %s). Failing over to backup model '%s'.",
             FLIGHTS_SEARCH_MODEL,
             type(primary_err).__name__,
             primary_err,
             FLIGHTS_SEARCH_FALLBACK_MODEL,
         )
         try:
-            parsed_responses = await _run_with_app(initial_state, fallback_app)
+            parsed_responses = await fallback_circuit_breaker.call(
+                _run_with_app, initial_state, fallback_app
+            )
             logger.info(
                 f"--- Backup Model ({FLIGHTS_SEARCH_FALLBACK_MODEL}) Agent Response ---\n"
                 f"{format_dict_for_logs(parsed_responses)}"
             )
             return parsed_responses
+        except CircuitBreakerOpenError as fallback_open_err:
+            retry_after = (
+                min(primary_retry_after, fallback_open_err.retry_after_seconds)
+                if primary_retry_after is not None
+                else fallback_open_err.retry_after_seconds
+            )
+            logger.error(
+                "Both primary and fallback model circuits are OPEN (retry_after=%.2fs).",
+                retry_after,
+            )
+            raise CircuitBreakerOpenError(
+                breaker_name="flights_search_all",
+                retry_after_seconds=retry_after,
+                message=(
+                    f"Primary and fallback circuits are OPEN; "
+                    f"retry after {retry_after:.2f}s."
+                ),
+            ) from fallback_open_err
         except Exception as fallback_err:
             logger.error(
                 f"Backup model '{FLIGHTS_SEARCH_FALLBACK_MODEL}' also failed: {fallback_err}",
@@ -195,7 +263,8 @@ async def run_flights_search(user_input: FlightsSearchInput) -> Dict[str, Any]:
     Triggers the flights search agent with the provided user input.
     The response will contain the structured JSON output from the agent.
     """
-    logger.info(f"--- Raw User Input ---\n{format_dict_for_logs(user_input.model_dump())}")
+    sanitized_meta = sanitize_request_metadata(user_input.model_dump())
+    logger.info(f"--- Sanitized Request Metadata ---\n{format_dict_for_logs(sanitized_meta)}")
     logger.info("--- Executing Agent Runner... ---")
 
     try:
@@ -204,6 +273,18 @@ async def run_flights_search(user_input: FlightsSearchInput) -> Dict[str, Any]:
             "status": "success",
             "results": results
         }
+    except CircuitBreakerOpenError as cb_err:
+        retry_after = max(1, int(math.ceil(cb_err.retry_after_seconds)))
+        logger.warning(
+            "Rejecting /run-flights-search with HTTP 503 (Retry-After=%ss): %s",
+            retry_after,
+            cb_err,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Service temporarily unavailable: upstream model circuits are open.",
+            headers={"Retry-After": str(retry_after)},
+        )
     except Exception:
         logger.exception("A critical error occurred while processing the request.")
         raise HTTPException(

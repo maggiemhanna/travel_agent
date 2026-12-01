@@ -30,7 +30,11 @@ from app.app_utils.health import (
     build_liveness_payload,
     evaluate_readiness,
 )
-from app.app_utils.logging import format_dict_for_logs, setup_logging
+from app.app_utils.logging import (
+    format_dict_for_logs,
+    sanitize_request_metadata,
+    setup_logging,
+)
 from app.app_utils.versioning import (
     API_V1_PREFIX,
     API_VERSION,
@@ -209,7 +213,10 @@ async def run_filter_smart(user_input: FilterSmartInput) -> Dict[str, Any]:
     Triggers the filter agent with the provided user input.
     The response will contain the structured JSON output from the agent.
     """
-    logger.info(f"--- Raw User Input ---\n{format_dict_for_logs(user_input.model_dump())}")
+    sanitized_meta = sanitize_request_metadata(user_input.model_dump())
+    logger.info(
+        f"--- Sanitized Request Metadata ---\n{format_dict_for_logs(sanitized_meta)}"
+    )
     logger.info("--- Executing Agent Runner... ---")
 
     try:

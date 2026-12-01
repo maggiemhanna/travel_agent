@@ -35,3 +35,12 @@ ENABLE_TELEMETRY_PLUGIN = os.getenv(
     "ENABLE_TELEMETRY_PLUGIN", "true"
 ).strip().lower() in {"1", "true", "yes", "on"}
 
+# --- Circuit Breaker Configuration ---
+CIRCUIT_BREAKER_FAILURE_THRESHOLD = int(
+    os.getenv("CIRCUIT_BREAKER_FAILURE_THRESHOLD", "3")
+)
+CIRCUIT_BREAKER_RECOVERY_SECONDS = float(
+    os.getenv("CIRCUIT_BREAKER_RECOVERY_SECONDS", "30.0")
+)
+
+

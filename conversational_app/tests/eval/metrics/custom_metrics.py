@@ -9,12 +9,11 @@ from datetime import datetime
 import json
 from typing import Any, Dict, List, Optional
 
-from pydantic import ValidationError
 import vertexai
 from vertexai import types as vertex_types
 
+from app.app_utils.contract_validator import validate_conversational_output
 from app.app_utils.logging import setup_logging
-from app.schema import ConversationalOutput, Flight, FlightParams
 
 logger = setup_logging(name=__name__)
 
@@ -144,7 +143,11 @@ Output ONLY a valid JSON object with double-quoted keys "score" (number: 1 or 0)
 
 
 def evaluate_schema_and_contract(instance: Dict[str, Any]) -> Dict[str, Any]:
-    """Custom deterministic Python metric validating ConversationalOutput schema and invariants."""
+    """Custom deterministic Python metric validating ConversationalOutput schema and invariants.
+
+    Delegates to :func:`app.app_utils.contract_validator.validate_conversational_output`
+    so runtime enforcement and GEAP evaluation share a single source of truth.
+    """
     response_obj = instance.get("response") or {}
     parts = response_obj.get("parts") or []
     response_text = "".join(
@@ -161,157 +164,20 @@ def evaluate_schema_and_contract(instance: Dict[str, Any]) -> Dict[str, Any]:
     except json.JSONDecodeError as exc:
         return {"score": 0.0, "explanation": f"Response is not valid JSON: {exc}"}
 
-    try:
-        parsed = ConversationalOutput.model_validate(raw_dict)
-    except ValidationError as exc:
-        return {
-            "score": 0.0,
-            "explanation": f"ConversationalOutput Pydantic validation failed: {exc}",
-        }
+    session_inputs = instance.get("session_inputs") or {}
+    if isinstance(session_inputs, str):
+        try:
+            session_inputs = json.loads(session_inputs)
+        except json.JSONDecodeError:
+            session_inputs = {}
+    state = session_inputs.get("state") or {} if isinstance(session_inputs, dict) else {}
+    input_flights = state.get("flights_input") or []
 
-    if not parsed.agent_response or not parsed.agent_response.strip():
-        return {"score": 0.0, "explanation": "agent_response is empty."}
-
-    decision = parsed.agent_decision
-
-    if decision == "filter":
-        if parsed.filter_type not in {"direct", "max_price", "max_stops"}:
-            return {
-                "score": 0.0,
-                "explanation": (
-                    f"Invalid filter_type '{parsed.filter_type}' for agent_decision='filter'. "
-                    "Expected one of {'direct', 'max_price', 'max_stops'}."
-                ),
-            }
-        if parsed.filter_value is None or not isinstance(parsed.filter_value, int):
-            return {
-                "score": 0.0,
-                "explanation": (
-                    f"Missing or non-integer filter_value '{parsed.filter_value}' "
-                    "for agent_decision='filter'."
-                ),
-            }
-        if parsed.filter_type == "direct" and parsed.filter_value != 1:
-            return {
-                "score": 0.0,
-                "explanation": (
-                    f"For filter_type='direct', expected filter_value=1, got {parsed.filter_value}."
-                ),
-            }
-        return {
-            "score": 1.0,
-            "explanation": (
-                f"Valid ConversationalOutput for decision='filter' "
-                f"(filter_type='{parsed.filter_type}', filter_value={parsed.filter_value})."
-            ),
-        }
-
-    if decision == "filter_smart":
-        if parsed.flights_output is None or not isinstance(parsed.flights_output, list):
-            return {
-                "score": 0.0,
-                "explanation": "flights_output must be a list when agent_decision='filter_smart'.",
-            }
-        session_inputs = instance.get("session_inputs") or {}
-        if isinstance(session_inputs, str):
-            try:
-                session_inputs = json.loads(session_inputs)
-            except json.JSONDecodeError:
-                session_inputs = {}
-        state = session_inputs.get("state") or {}
-        input_flights = state.get("flights_input") or []
-        canonical_by_number: Dict[str, List[Dict[str, Any]]] = {}
-        for f in input_flights:
-            if isinstance(f, dict) and f.get("flight_number"):
-                try:
-                    canonical = Flight.model_validate(f).model_dump()
-                except ValidationError:
-                    canonical = f
-                canonical_by_number.setdefault(str(f["flight_number"]), []).append(
-                    canonical
-                )
-        if canonical_by_number:
-            returned_numbers = {f.flight_number for f in parsed.flights_output}
-            unknown_flights = returned_numbers - set(canonical_by_number.keys())
-            if unknown_flights:
-                return {
-                    "score": 0.0,
-                    "explanation": (
-                        f"flights_output contains hallucinated flight_number(s) not in "
-                        f"session flights_input: {sorted(unknown_flights)}."
-                    ),
-                }
-            mutated_flights = sorted(
-                {
-                    f.flight_number
-                    for f in parsed.flights_output
-                    if f.model_dump() not in canonical_by_number.get(f.flight_number, [])
-                }
-            )
-            if mutated_flights:
-                return {
-                    "score": 0.0,
-                    "explanation": (
-                        f"flights_output contains mutated flight field(s) (e.g. tampered price or schedule) "
-                        f"not matching session flights_input for flight_number(s): {mutated_flights}."
-                    ),
-                }
-        return {
-            "score": 1.0,
-            "explanation": (
-                f"Valid ConversationalOutput for decision='filter_smart' "
-                f"({len(parsed.flights_output)} valid subset flight(s) returned)."
-            ),
-        }
-
-    if decision == "inspiration":
-        if parsed.flights_search_output is None or not isinstance(
-            parsed.flights_search_output, FlightParams
-        ):
-            return {
-                "score": 0.0,
-                "explanation": (
-                    "flights_search_output must be a valid FlightParams object "
-                    "when agent_decision='inspiration'."
-                ),
-            }
-        fp = parsed.flights_search_output
-        if not (fp.origin and fp.destination and fp.departure_date and fp.return_date):
-            return {
-                "score": 0.0,
-                "explanation": f"flights_search_output has empty required fields: {fp.model_dump()}",
-            }
-        return {
-            "score": 1.0,
-            "explanation": (
-                f"Valid ConversationalOutput for decision='inspiration' "
-                f"({fp.origin} -> {fp.destination}, {fp.departure_date} to {fp.return_date})."
-            ),
-        }
-
-    if decision == "continue":
-        if any(
-            v is not None
-            for v in (
-                parsed.filter_type,
-                parsed.filter_value,
-                parsed.flights_output,
-                parsed.flights_search_output,
-            )
-        ):
-            return {
-                "score": 0.0,
-                "explanation": (
-                    "For agent_decision='continue', filter_type, filter_value, "
-                    "flights_output, and flights_search_output must all be null."
-                ),
-            }
-        return {
-            "score": 1.0,
-            "explanation": "Valid ConversationalOutput for decision='continue'.",
-        }
-
-    return {"score": 0.0, "explanation": f"Unsupported agent_decision: {decision}"}
+    result = validate_conversational_output(raw_dict, flights_input=input_flights)
+    return {
+        "score": result.score,
+        "explanation": result.explanation,
+    }
 
 
 def evaluate_latency_seconds(instance: Dict[str, Any]) -> Dict[str, Any]:

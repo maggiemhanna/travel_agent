@@ -6,7 +6,7 @@ import coloredlogs
 
 import sys
 import json
-from typing import Optional, Any, Sequence
+from typing import Any, Dict, List, Optional, Sequence
 from copy import deepcopy
 from tabulate import tabulate
 
@@ -85,7 +85,7 @@ def format_dict_for_logs(state_dict: Any, max_len: int = 100) -> str:
     truncated_dict = truncate_recursive(truncated_dict)
 
     # 5. Pretty print the resulting dictionary as JSON
-    return json.dumps(truncated_dict, indent=4)
+    return json.dumps(truncated_dict, indent=4, default=str, ensure_ascii=False)
 
 
 def format_table_for_logs(
@@ -101,3 +101,64 @@ def format_table_for_logs(
     separator = "=" * width
     table_str = tabulate(rows, headers=headers, tablefmt=tablefmt)
     return f"\n{separator}\n{title}\n{separator}\n{table_str}\n{separator}"
+
+
+def sanitize_request_metadata(payload_dict: Any) -> Dict[str, Any]:
+    """Extract PII-safe request metadata for structured application logging.
+
+    Retains only non-sensitive operational fields (such as ``session_id``,
+    message/history lengths, flight counts, route parameters, and numeric
+    filter bounds) and explicitly excludes free-text user content such as
+    ``user_message`` and ``conversational_history``.
+
+    Args:
+        payload_dict: Request payload dictionary (e.g., ``model_dump()`` from
+            ``ConversationalInput`` or ``FlightsSearchInput``).
+
+    Returns:
+        Dictionary containing only safe, structured metadata fields.
+    """
+    if not isinstance(payload_dict, dict):
+        return {}
+
+    metadata: Dict[str, Any] = {}
+
+    if "session_id" in payload_dict:
+        metadata["session_id"] = payload_dict.get("session_id")
+
+    if "user_message" in payload_dict:
+        raw_message = payload_dict.get("user_message")
+        metadata["user_message_length"] = (
+            len(raw_message) if isinstance(raw_message, str) else 0
+        )
+
+    if "conversational_history" in payload_dict:
+        history = payload_dict.get("conversational_history")
+        metadata["conversational_history_turns"] = (
+            len(history) if isinstance(history, list) else 0
+        )
+
+    if "flights_input" in payload_dict:
+        flights = payload_dict.get("flights_input")
+        metadata["flights_count"] = len(flights) if isinstance(flights, list) else 0
+
+    search_source = (
+        payload_dict.get("flights_search_input")
+        if isinstance(payload_dict.get("flights_search_input"), dict)
+        else payload_dict
+    )
+    for field in ("origin", "destination", "departure_date", "return_date", "passengers"):
+        if field in search_source and search_source[field] is not None:
+            metadata[field] = search_source[field]
+
+    filters = payload_dict.get("filters")
+    if isinstance(filters, dict):
+        safe_filters = {
+            key: filters[key]
+            for key in ("direct", "max_price", "max_stops")
+            if key in filters and filters[key] is not None
+        }
+        if safe_filters:
+            metadata["filters"] = safe_filters
+
+    return metadata
