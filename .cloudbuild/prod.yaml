@@ -50,8 +50,16 @@ steps:
           -backend-config="bucket=${PROJECT_ID}-tfstate" \
           -backend-config="prefix=travel-agent/${_ENV}"
 
-        if terraform state list 2>/dev/null | grep -q 'docker_repo'; then
-          echo "ℹ️  Existing Terraform state detected; skipping targeted bootstrap so moved blocks execute cleanly in full apply."
+        if terraform state list 2>/dev/null | grep -q '^google_artifact_registry_repository\.docker_repo$'; then
+          echo "🔄 Migrating legacy root resources to child modules before secondary registry bootstrap..."
+          terraform state mv 'google_artifact_registry_repository.docker_repo' 'module.docker_repo.google_artifact_registry_repository.this' || true
+          terraform state mv 'google_cloud_run_v2_service.flights_search[0]' 'module.flights_search[0].google_cloud_run_v2_service.this' || true
+          terraform state mv 'google_cloud_run_v2_service.conversational[0]' 'module.conversational[0].google_cloud_run_v2_service.this' || true
+          terraform state mv 'google_cloud_run_v2_service.frontend[0]' 'module.frontend[0].google_cloud_run_v2_service.this' || true
+        fi
+
+        if terraform state list 2>/dev/null | grep -q 'docker_repo_secondary'; then
+          echo "ℹ️  Primary and secondary Artifact Registry repos already exist in Terraform state; skipping targeted bootstrap."
         else
           terraform apply -auto-approve -lock-timeout=5m \
             -var-file="envs/${_ENV}.tfvars" \
