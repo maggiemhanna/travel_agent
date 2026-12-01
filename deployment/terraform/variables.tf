@@ -169,9 +169,9 @@ variable "vertex_agent_engine_id" {
 }
 
 variable "vertex_session_location" {
-  description = "Google Cloud region for Vertex AI Agent Engine Sessions."
+  description = "Google Cloud region for Vertex AI Agent Engine Sessions (e.g., europe-west1)."
   type        = string
-  default     = "europe-west9"
+  default     = "europe-west1"
 }
 
 variable "enable_cloudbuild_triggers" {

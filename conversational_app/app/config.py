@@ -144,7 +144,7 @@ SESSION_BACKEND = os.getenv("SESSION_BACKEND", "in_memory").strip().lower()
 GOOGLE_CLOUD_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
 VERTEX_SESSION_LOCATION = os.getenv(
     "VERTEX_SESSION_LOCATION",
-    os.getenv("GOOGLE_CLOUD_LOCATION", "europe-west9"),
+    os.getenv("GOOGLE_CLOUD_LOCATION", "europe-west1"),
 ).strip()
 VERTEX_AGENT_ENGINE_ID = os.getenv("VERTEX_AGENT_ENGINE_ID", "").strip()
 

@@ -21,4 +21,4 @@ allow_public_access     = true
 allowed_origins         = ""
 session_backend         = "vertex"
 vertex_agent_engine_id  = ""
-vertex_session_location = "europe-west9"
+vertex_session_location = "europe-west1"
