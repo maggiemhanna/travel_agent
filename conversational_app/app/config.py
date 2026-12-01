@@ -139,10 +139,26 @@ ENABLE_TELEMETRY_PLUGIN = os.getenv(
     "ENABLE_TELEMETRY_PLUGIN", "true"
 ).strip().lower() in {"1", "true", "yes", "on"}
 
-# --- In-Memory Session Management Configuration ---
+# --- Session Management Configuration ---
+SESSION_BACKEND = os.getenv("SESSION_BACKEND", "in_memory").strip().lower()
+GOOGLE_CLOUD_PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "").strip()
+VERTEX_SESSION_LOCATION = os.getenv(
+    "VERTEX_SESSION_LOCATION",
+    os.getenv("GOOGLE_CLOUD_LOCATION", "europe-west9"),
+).strip()
+VERTEX_AGENT_ENGINE_ID = os.getenv("VERTEX_AGENT_ENGINE_ID", "").strip()
+
 SESSION_TTL_SECONDS = int(os.getenv("SESSION_TTL_SECONDS", "1800"))
 MAX_IN_MEMORY_SESSIONS = int(os.getenv("MAX_IN_MEMORY_SESSIONS", "1000"))
 MAX_HISTORY_MESSAGES = int(os.getenv("MAX_HISTORY_MESSAGES", "50"))
 DEFAULT_SESSION_USER_ID = os.getenv("DEFAULT_SESSION_USER_ID", "anonymous")
+
+# --- Circuit Breaker Configuration ---
+CIRCUIT_BREAKER_FAILURE_THRESHOLD = int(
+    os.getenv("CIRCUIT_BREAKER_FAILURE_THRESHOLD", "3")
+)
+CIRCUIT_BREAKER_RECOVERY_SECONDS = float(
+    os.getenv("CIRCUIT_BREAKER_RECOVERY_SECONDS", "30.0")
+)
 
 
