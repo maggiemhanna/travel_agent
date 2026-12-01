@@ -114,10 +114,64 @@ variable "allow_public_access" {
   default     = true
 }
 
+variable "backend_ingress" {
+  description = "Cloud Run ingress setting for backend services (flights-search-app and conversational-app)."
+  type        = string
+  default     = "INGRESS_TRAFFIC_ALL"
+  validation {
+    condition = contains(
+      ["INGRESS_TRAFFIC_ALL", "INGRESS_TRAFFIC_INTERNAL_ONLY", "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"],
+      var.backend_ingress
+    )
+    error_message = "backend_ingress must be one of: INGRESS_TRAFFIC_ALL, INGRESS_TRAFFIC_INTERNAL_ONLY, INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER."
+  }
+}
+
+variable "frontend_ingress" {
+  description = "Cloud Run ingress setting for frontend Nginx services."
+  type        = string
+  default     = "INGRESS_TRAFFIC_ALL"
+  validation {
+    condition = contains(
+      ["INGRESS_TRAFFIC_ALL", "INGRESS_TRAFFIC_INTERNAL_ONLY", "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"],
+      var.frontend_ingress
+    )
+    error_message = "frontend_ingress must be one of: INGRESS_TRAFFIC_ALL, INGRESS_TRAFFIC_INTERNAL_ONLY, INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER."
+  }
+}
+
+variable "backend_timeout" {
+  description = "Maximum request timeout for backend ADK Cloud Run services (e.g., 60s, 300s)."
+  type        = string
+  default     = "60s"
+}
+
 variable "allowed_origins" {
   description = "Comma-separated list of allowed CORS origins for backend services."
   type        = string
   default     = "*"
+}
+
+variable "session_backend" {
+  description = "ADK session persistence backend for conversational-app ('vertex' for Vertex AI Agent Engine Sessions or 'in_memory' for local/dev)."
+  type        = string
+  default     = "in_memory"
+  validation {
+    condition     = contains(["vertex", "in_memory"], var.session_backend)
+    error_message = "session_backend must be one of: vertex, in_memory."
+  }
+}
+
+variable "vertex_agent_engine_id" {
+  description = "Vertex AI Agent Engine resource ID used when session_backend is set to 'vertex'."
+  type        = string
+  default     = ""
+}
+
+variable "vertex_session_location" {
+  description = "Google Cloud region for Vertex AI Agent Engine Sessions."
+  type        = string
+  default     = "europe-west9"
 }
 
 variable "enable_cloudbuild_triggers" {

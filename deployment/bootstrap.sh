@@ -110,7 +110,7 @@ bootstrap_project() {
     fi
   done
 
-  echo "5️⃣  Ensuring default Google-managed SAs (CB_SA & COMPUTE_SA) hold no extra CI/CD roles..."
+  echo "5️⃣  Ensuring default Google-managed SAs (CB_SA & COMPUTE_SA) hold no extra CI/CD or over-privileged roles..."
   local PROJECT_NUMBER
   PROJECT_NUMBER="$(gcloud projects describe "${PROJECT_ID}" --format="value(projectNumber)")"
   local CB_SA="${PROJECT_NUMBER}@cloudbuild.gserviceaccount.com"
@@ -126,6 +126,21 @@ bootstrap_project() {
           --quiet >/dev/null 2>&1 || true
       fi
     done
+  done
+
+  # Explicitly strip default broad primitive roles from the default Compute Engine SA
+  local COMPUTE_SA_BROAD_ROLES=(
+    "roles/editor"
+    "roles/owner"
+  )
+  for ROLE in "${COMPUTE_SA_BROAD_ROLES[@]}"; do
+    if echo "${POLICY_LINES}" | grep -q "^${ROLE}[[:space:]]*serviceAccount:${COMPUTE_SA}$"; then
+      echo "   🧹 Removing broad primitive role ${ROLE} from ${COMPUTE_SA}..."
+      gcloud projects remove-iam-policy-binding "${PROJECT_ID}" \
+        --member="serviceAccount:${COMPUTE_SA}" \
+        --role="${ROLE}" \
+        --quiet >/dev/null 2>&1 || true
+    fi
   done
 
   if [[ "${NEEDS_IAM_PROPAGATION_WAIT}" == "true" ]]; then
