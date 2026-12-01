@@ -157,7 +157,7 @@ fi
 
 PROJECT_ID="$(get_project_id "${ENV_NAME}")"
 TF_STATE_BUCKET="${PROJECT_ID}-tfstate"
-STATE_OBJECT="gs://${TF_STATE_BUCKET}/travel-agent/state/default.tfstate"
+STATE_OBJECT="gs://${TF_STATE_BUCKET}/travel-agent/${ENV_NAME}/default.tfstate"
 
 RESTORE_TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${RESTORE_TMP_DIR}"' EXIT

@@ -58,7 +58,10 @@ bootstrap_project() {
       --versioning
     echo "✅ Created versioned multi-region state bucket gs://${TF_STATE_BUCKET} (location: ${TF_STATE_LOCATION})"
   else
-    echo "ℹ️  Bucket gs://${TF_STATE_BUCKET} already exists."
+    echo "ℹ️  Bucket gs://${TF_STATE_BUCKET} already exists; ensuring object versioning is enabled..."
+    gcloud storage buckets update "gs://${TF_STATE_BUCKET}" \
+      --project="${PROJECT_ID}" \
+      --versioning >/dev/null
   fi
 
   local CICD_SA_ID="travel-agent-cicd"
