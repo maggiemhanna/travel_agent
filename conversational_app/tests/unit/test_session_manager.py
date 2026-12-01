@@ -461,7 +461,7 @@ def test_vertex_session_manager_create_with_ttl_and_assigned_id() -> None:
             assert history == []
             assert len(store.create_calls) == 1
             assert store.create_calls[0]["session_id"] is None
-            assert store.create_calls[0]["kwargs"] == {"ttl": "1200s"}
+            assert store.create_calls[0]["kwargs"] == {"ttl": "86400s"}
 
             # Missing explicit session_id transparently creates a durable session with TTL
             session2, history2 = await mgr.prepare_turn(
@@ -472,7 +472,7 @@ def test_vertex_session_manager_create_with_ttl_and_assigned_id() -> None:
             assert session2.id == "custom-session-42"
             assert history2 == []
             assert store.create_calls[1]["session_id"] == "custom-session-42"
-            assert store.create_calls[1]["kwargs"] == {"ttl": "1200s"}
+            assert store.create_calls[1]["kwargs"] == {"ttl": "86400s"}
 
     asyncio.run(_run())
 
@@ -605,7 +605,7 @@ def test_vertex_session_manager_reset_delete_and_history_cap() -> None:
             assert recreated.id == "s1"
             assert recreated.state["user_message"] == "retry-msg"
             assert recreated.state["conversational_history"] == snapshot
-            assert store.create_calls[-1]["kwargs"] == {"ttl": "600s"}
+            assert store.create_calls[-1]["kwargs"] == {"ttl": "86400s"}
             assert ("conversational_app", "u1", "s1") in store.delete_calls
 
             # clear() drops local locks without deleting remote Vertex sessions

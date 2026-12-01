@@ -450,7 +450,9 @@ class VertexAiSessionManager:
         self._project = resolved_project
         self._location = resolved_location
         self._agent_engine_id = resolved_engine_id
-        self._ttl_seconds = float(ttl_seconds)
+        # Vertex AI Agent Engine Sessions enforces a minimum TTL of 24 hours (86400s).
+        effective_ttl = max(float(ttl_seconds), 86400.0)
+        self._ttl_seconds = effective_ttl
         self._ttl_duration = _format_ttl_duration(self._ttl_seconds)
         self._max_history_messages = int(max_history_messages)
 
