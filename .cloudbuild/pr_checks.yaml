@@ -21,13 +21,14 @@ steps:
           -r flights_search_app/requirements.txt \
           -r conversational_app/requirements.txt \
           pytest==9.0.2 \
+          "pytest-cov>=6.0.0" \
           httpx==0.28.1
 
-        echo "=== Running flights_search_app unit tests ==="
-        (cd flights_search_app && pytest tests/unit -v)
+        echo "=== Running flights_search_app unit tests with coverage ==="
+        (cd flights_search_app && pytest tests/unit -v --cov=app --cov-report=term-missing --cov-fail-under=70)
 
-        echo "=== Running conversational_app unit tests ==="
-        (cd conversational_app && pytest tests/unit -v)
+        echo "=== Running conversational_app unit tests with coverage ==="
+        (cd conversational_app && pytest tests/unit -v --cov=app --cov-report=term-missing --cov-fail-under=70)
 
         echo "=== Running DR & Backup script local self-tests ==="
         bash deployment/validate_dr.sh --local-self-test
@@ -42,7 +43,7 @@ steps:
       - '-c'
       - |
         set -eu
-        npm ci
+        npm install --no-audit --no-fund
         npm test
         npm run build
 

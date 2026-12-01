@@ -3,10 +3,13 @@ import os
 import sys
 import requests
 
+from app.app_utils.contract_validator import validate_conversational_output
 from app.app_utils.logging import format_dict_for_logs, setup_logging
 from app.config import CONVERSATIONAL_BASE_URL as BASE_URL
 
 logger = setup_logging(name=__name__)
+
+VALID_AGENT_DECISIONS = {"filter", "filter_smart", "inspiration", "continue"}
 
 FIXTURES_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fixtures", "conversational.json")
 
@@ -46,8 +49,21 @@ def test_run_conversational():
         results = data["results"]
         logger.info(f"Agent Response:\n{format_dict_for_logs(results)}")
 
-        # --- User-Defined Assertions ---
+        # --- Contract & Schema Assertions ---
+        assert isinstance(data.get("session_id"), str) and data["session_id"].strip(), (
+            f"Expected non-empty session_id, got {data.get('session_id')!r}"
+        )
         assert isinstance(results, dict), "Expected 'results' to be a dict"
+        assert results.get("agent_decision") in VALID_AGENT_DECISIONS, (
+            f"Unexpected agent_decision: {results.get('agent_decision')!r}"
+        )
+        assert isinstance(results.get("agent_response"), str) and results["agent_response"].strip(), (
+            "Expected non-empty 'agent_response'"
+        )
+        validation = validate_conversational_output(
+            results, flights_input=payload["flights_input"]
+        )
+        assert validation.is_valid, validation.explanation
 
 
 # --- Manual Execution Block ---

@@ -18,6 +18,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "pytest==9.0.2",
+    "pytest-cov>=6.0.0",
     "httpx==0.28.1",
     "google-cloud-aiplatform==1.148.1",
     "pandas==3.0.6",
