@@ -25,7 +25,7 @@ Copy-pasteable Standard Operating Procedures (`RB-01` through `RB-09`) for incid
 7. [`RB-06`: Scheduled Multi-Region DR & Backup Verification Drills](#rb-06-scheduled-multi-region-dr--backup-verification-drills)
 8. [`RB-07`: IAM Drift Remediation & Default Service Account Hardening Audit](#rb-07-iam-drift-remediation--default-service-account-hardening-audit)
 9. [`RB-08`: Intentional API Schema Change & OpenAPI 3.1 Snapshot Regeneration](#rb-08-intentional-api-schema-change--openapi-31-snapshot-regeneration)
-10. [`RB-09`: AI Quality Regression — Running the 7-Metric GEAP Eval & Loss Flywheel](#rb-09-ai-quality-regression--running-the-7-metric-geap-eval--loss-flywheel)
+10. [`RB-09`: AI Quality Regression — Running the 10-Metric GEAP Eval & Loss Flywheel](#rb-09-ai-quality-regression--running-the-10-metric-geap-eval--loss-flywheel)
 11. [Related Documentation & Next Steps](#11-related-documentation--next-steps)
 
 ---
@@ -44,7 +44,7 @@ Copy-pasteable Standard Operating Procedures (`RB-01` through `RB-09`) for incid
 | **[`RB-06`](#rb-06-scheduled-multi-region-dr--backup-verification-drills)** | Scheduled Multi-Region DR & Backup Verification Drills | Weekly probe check / Monthly live RTO & backup restore drill | Routine | `~5 min` |
 | **[`RB-07`](#rb-07-iam-drift-remediation--default-service-account-hardening-audit)** | IAM Drift Remediation & Default Service Account Hardening Audit | Quarterly security review or IAM policy drift alert | Routine / `SEV-2` | `<= 10 min` |
 | **[`RB-08`](#rb-08-intentional-api-schema-change--openapi-31-snapshot-regeneration)** | Intentional API Schema Change & OpenAPI 3.1 Snapshot Regeneration | `test_api_versioning_and_contracts.py` failing on schema update | Routine | `<= 5 min` |
-| **[`RB-09`](#rb-09-ai-quality-regression--running-the-7-metric-geap-eval--loss-flywheel)** | AI Quality Regression — Running the 7-Metric GEAP Eval & Loss Flywheel | Misrouted intents, mutated flight prices, or prompt/model tuning | `SEV-3` / Routine | `~15–30 min` |
+| **[`RB-09`](#rb-09-ai-quality-regression--running-the-10-metric-geap-eval--loss-flywheel)** | AI Quality Regression — Running the 10-Metric GEAP Eval & Loss Flywheel | Misrouted intents, mutated flight prices, or prompt/model tuning | `SEV-3` / Routine | `~15–30 min` |
 
 ---
 
@@ -197,7 +197,7 @@ export SECONDARY_REGION="europe-west1"
 | **Required IAM** | `roles/run.admin` + `roles/iam.serviceAccountUser` on `travel-agent-runtime` |
 
 ### 1. Impact & Context
-- When `gemini-3.5-flash-lite` hits `429` or `5xx`, the SDK executes **5 exponential backoff retries** (`5s + 10s + 20s + 40s = ~75s`) before failing over to `gemini-3.6-flash`. Users still receive valid responses, **but per-turn latency jumps above `75s`**. Promoting a healthy primary model eliminates that `75s` retry penalty immediately.
+- When `gemini-3.8-flash` (default primary; `gemini-3.5-flash-lite` is the baseline benchmark model) hits `429` or `5xx`, the SDK executes **5 exponential backoff retries** (`5s + 10s + 20s + 40s = ~75s`) before failing over to `gemini-3.6-flash`. Once the async `CircuitBreaker` trips `OPEN` (`CIRCUIT_BREAKER_FAILURE_THRESHOLD`), subsequent requests fail fast directly to `fallback_app` (`gemini-3.6-flash`)—or return `HTTP 503` with `Retry-After` if both circuits are `OPEN`. Promoting a healthy primary model eliminates both the retry penalty and circuit trips immediately.
 
 ### 2. Preconditions
 ```bash
@@ -468,7 +468,7 @@ gcloud auth login
 ### 4. Verification Criteria
 - `travel-agent-frontend` holds **only** `roles/logging.logWriter`.
 - `travel-agent-runtime` holds **only** `roles/aiplatform.user`, `roles/logging.logWriter`, and `roles/cloudtrace.agent`.
-- Default `<PROJECT_NUMBER>@cloudbuild.gserviceaccount.com` and `<PROJECT_NUMBER>-compute@developer.gserviceaccount.com` hold zero CI/CD admin roles.
+- Default `<PROJECT_NUMBER>@cloudbuild.gserviceaccount.com` and `<PROJECT_NUMBER>-compute@developer.gserviceaccount.com` hold zero CI/CD admin roles and neither `roles/editor` nor `roles/owner`.
 
 ### 5. Follow-Up & Escalation
 - If unexpected custom roles remain attached to `travel-agent-runtime` or `travel-agent-frontend`, remove them via `gcloud projects remove-iam-policy-binding` and reconcile [`deployment/terraform/iam.tf`](../deployment/terraform/iam.tf).
@@ -521,17 +521,17 @@ source .venv/bin/activate
 
 ---
 
-## `RB-09`: AI Quality Regression — Running the 7-Metric GEAP Eval & Loss Flywheel
+## `RB-09`: AI Quality Regression — Running the 10-Metric GEAP Eval & Loss Flywheel
 
 | Field | Value |
 | :--- | :--- |
 | **Severity** | `SEV-3` / Pre-Release AI Quality Gate |
-| **Trigger / Symptom** | Misrouted intents (`engage`), missing/unneeded Google Search calls (`filter_smart`), hallucinated or price-mutated flights, or pre-release validation of prompt/model edits. |
+| **Trigger / Symptom** | Misrouted intents (`engage`), missing/unneeded Google Search calls (`filter_smart`), hallucinated or price-mutated flights, cost/token regressions, or pre-release validation of prompt/model edits. |
 | **Target Duration** | `~15–30 min` |
 | **Required IAM** | Local ADC (`gcloud auth application-default login`) with `roles/aiplatform.user` |
 
 ### 1. Impact & Context
-- Evaluates the in-process 5-agent workflow across 50 synthetic travel scenarios using 7 automated metrics (3 Vertex AI rubric metrics, 2 custom LLM judges, and 2 deterministic Python contract/latency checks).
+- Evaluates the in-process 5-agent workflow across 50 synthetic travel scenarios using **10 automated metrics** (3 Vertex AI rubric metrics, 2 custom LLM judges, 2 deterministic Python contract/latency checks, and 3 Standard PayGo cost & billable-token efficiency metrics).
 
 ### 2. Preconditions
 ```bash
@@ -542,7 +542,7 @@ gcloud auth application-default login
 
 ### 3. Step-by-Step Execution
 
-1. **Execute the 50-scenario 7-metric GEAP evaluation run:**
+1. **Execute the 50-scenario 10-metric GEAP evaluation run:**
    ```bash
    cd conversational_app
    python3 -m tests.eval.scripts.run_evaluation \
@@ -556,7 +556,7 @@ gcloud auth application-default login
    ```
 
 ### 4. Verification Criteria
-Inspect `eval_summary.md` in the generated timestamped results folder and [`experiments_history.md`](../conversational_app/tests/eval/results/experiments_history.md). All 7 metrics must meet target SLOs:
+Inspect `eval_summary.md` in the generated timestamped results folder and [`experiments_history.md`](../conversational_app/tests/eval/results/experiments_history.md) (leaderboard references: `3.201s` baseline on `gemini-3.5-flash-lite`, `6.145s` hybrid, `7.908s` on default `gemini-3.8-flash`). All **10 metrics** must meet target SLOs:
 - `schema_and_contract_valid >= 0.95` (zero hallucinated flight numbers, exact price immutability)
 - `multi_turn_task_success_v1 >= 0.80`
 - `multi_turn_trajectory_quality_v1 >= 0.80`
@@ -564,6 +564,9 @@ Inspect `eval_summary.md` in the generated timestamped results folder and [`expe
 - `coherence >= 0.80`
 - `conversation_plan_alignment >= 0.80`
 - `latency_seconds <= 15.0s`
+- `total_cost_per_1k_requests_usd` within `eval_config.json` budget
+- `llm_token_cost_per_1k_requests_usd` within `eval_config.json` budget
+- `total_billable_tokens_avg_per_req` within `eval_config.json` budget
 
 ### 5. Follow-Up & Escalation
 - Use `loss_clusters.md` to pinpoint the exact sub-agent prompt (`engage/prompt.py`, `filter_smart/prompt.py`, etc.) responsible for failures, refine the prompt, re-run Step 1 to verify zero regressions, and promote via [Deployment Guide §6](deployment_guide.md#6-step-by-step-deployment-procedures).

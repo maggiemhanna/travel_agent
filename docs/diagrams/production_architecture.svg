@@ -25,7 +25,7 @@
     End-User Web Browser (React 18 SPA)
   </text>
   <text x="490" y="94" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.5" fill="#475569">
-    Stateless UI state + postWithRegionalFailover() client SDK
+    session_id state + postWithRegionalFailover() (12s AbortController timeout)
   </text>
 
   <!-- Primary Region Container (europe-west9) -->
@@ -52,10 +52,10 @@
     POST /api/v1/run-flights-search
   </text>
   <text x="145" y="312" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748b">
-    ADK Agent | min=2..20
+    CircuitBreaker | min=2..20 | 60s
   </text>
   <text x="145" y="327" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748b">
-    2 vCPU / 2Gi | SA: runtime
+    2 vCPU / 2Gi | Internal LB | IAM
   </text>
 
   <!-- Primary Conversational -->
@@ -67,10 +67,10 @@
     POST /api/v1/run-conversational
   </text>
   <text x="357" y="312" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748b">
-    5-Agent ADK Workflow | min=2..20
+    5-Agent Workflow + CircuitBreaker
   </text>
   <text x="357" y="327" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748b">
-    2 vCPU / 2Gi | SA: runtime
+    Vertex Sessions | Contract Guard
   </text>
 
   <!-- Secondary Region Container (europe-west1) -->
@@ -139,16 +139,19 @@
   <path d="M 251 357 L 251 391" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow-slate)"/>
   <path d="M 729 357 L 729 391" fill="none" stroke="#475569" stroke-width="1.8" marker-end="url(#arrow-slate)"/>
 
-  <!-- Backing Card 1: Vertex AI Gemini -->
+  <!-- Backing Card 1: Vertex AI Gemini & Sessions -->
   <rect x="44" y="430" width="222" height="80" rx="8" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.4"/>
-  <text x="155" y="451" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#0f172a">
-    Vertex AI Gemini (global)
+  <text x="155" y="449" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.8" font-weight="700" fill="#0f172a">
+    Vertex AI Gemini &amp; Sessions
   </text>
-  <text x="155" y="470" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.8" fill="#334155">
-    Primary: gemini-3.5-flash-lite
+  <text x="155" y="466" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" fill="#334155">
+    Primary: gemini-3.8-flash (eu-west9)
   </text>
-  <text x="155" y="487" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.8" fill="#2563eb">
-    Backup: gemini-3.6-flash (5x retry)
+  <text x="155" y="482" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" fill="#2563eb">
+    Backup: gemini-3.6-flash (CircuitBreaker)
+  </text>
+  <text x="155" y="498" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" font-weight="600" fill="#0f766e">
+    VertexAiSessionService (durable state)
   </text>
 
   <!-- Backing Card 2: Google Search Grounding -->

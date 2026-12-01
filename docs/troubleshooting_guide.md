@@ -21,7 +21,7 @@ Fast diagnostic reference organized by **Exact Symptom / Error Signature → Roo
    - [3.2 `GET /readyz` Returns `HTTP 503` (`missing /env-config.js`) on `frontend`](#32-get-readyz-returns-http-503-missing-env-configjs-on-frontend)
    - [3.3 Cloud Run Fails to Start: `Container failed to start and listen on port 8080`](#33-cloud-run-fails-to-start-container-failed-to-start-and-listen-on-port-8080)
 4. [Layer 2: Vertex AI, ADK Workflow & LLM Runtime Failures](#4-layer-2-vertex-ai-adk-workflow--llm-runtime-failures)
-   - [4.1 High Latency (`60s–90s`) with `Failing over to backup model` Warnings](#41-high-latency-60s90s-with-failing-over-to-backup-model-warnings)
+   - [4.1 High Latency (`60s–90s`) with `Failing over to backup model` Warnings or `HTTP 503` + `Retry-After`](#41-high-latency-60s90s-with-failing-over-to-backup-model-warnings-or-http-503--retry-after)
    - [4.2 Backup Model Failover Did NOT Trigger (`no fallback configured`)](#42-backup-model-failover-did-not-trigger-no-fallback-configured)
    - [4.3 `403 PERMISSION_DENIED` Calling Vertex AI (`aiplatform.endpoints.predict`)](#43-403-permission_denied-calling-vertex-ai-aiplatformendpointspredict)
    - [4.4 `Filter Smart response was not valid FilterSmartOutput JSON. Routing to json_parser.`](#44-filter-smart-response-was-not-valid-filtersmartoutput-json-routing-to-json_parser)
@@ -125,14 +125,14 @@ gcloud builds log "$BUILD_ID" --project="$PROJECT_ID" --region=europe-west9 | ta
 
 ## 4. Layer 2: Vertex AI, ADK Workflow & LLM Runtime Failures
 
-### 4.1 High Latency (`60s–90s`) with `Failing over to backup model` Warnings
+### 4.1 High Latency (`60s–90s`) with `Failing over to backup model` Warnings or `HTTP 503` + `Retry-After`
 - **Exact Log Signature:**
   ```text
-  WARNING ... Primary conversational workflow 'gemini-3.5-flash-lite' failed (ClientError: 429 RESOURCE_EXHAUSTED ...). Failing over to backup model 'gemini-3.6-flash'.
+  WARNING ... Primary conversational workflow 'gemini-3.8-flash' failed (ClientError: 429 RESOURCE_EXHAUSTED ...). Failing over to backup model 'gemini-3.6-flash'.
   ```
-- **Root Cause:** Each ADK agent configures `HttpRetryOptions(attempts=5, initial_delay=5.0, max_delay=60.0, exp_base=2.0)` on HTTP `408, 429, 500, 502, 503, 504`. Exhausting all 5 attempts sleeps `5 + 10 + 20 + 40 = 75s` before `execute_agent_run()` switches to `fallback_app` (`gemini-3.6-flash`).
-- **Diagnostic Check:** Query Cloud Logging for `textPayload:"Failing over to backup model"`.
-- **Resolution:** Execute **[`RB-03`](runbooks.md#rb-03-vertex-ai-quota-exhaustion-429-or-primary-model-degradation--emergency-model-swap)** to swap the healthy backup model into the primary slot (eliminating the `75s` retry wait), then inspect Vertex AI quotas.
+- **Root Cause:** Each ADK agent configures `HttpRetryOptions(attempts=5, initial_delay=5.0, max_delay=60.0, exp_base=2.0)` on HTTP `408, 429, 500, 502, 503, 504`. Exhausting all 5 attempts sleeps `5 + 10 + 20 + 40 = 75s` before `execute_agent_run()` switches to `fallback_app` (`gemini-3.6-flash`). After `CIRCUIT_BREAKER_FAILURE_THRESHOLD` consecutive failures, the async `CircuitBreaker` trips `OPEN` and fails fast directly to `fallback_app` (or returns `HTTP 503` with a `Retry-After` header if both primary and fallback circuits are `OPEN`).
+- **Diagnostic Check:** Query Cloud Logging for `textPayload:"Failing over to backup model"` or `CircuitBreaker`.
+- **Resolution:** Execute **[`RB-03`](runbooks.md#rb-03-vertex-ai-quota-exhaustion-429-or-primary-model-degradation--emergency-model-swap)** to swap the healthy backup model into the primary slot (eliminating the `75s` retry wait and circuit trips), then inspect Vertex AI quotas.
 
 ### 4.2 Backup Model Failover Did NOT Trigger (`no fallback configured`)
 - **Exact Log Signature:**
@@ -156,12 +156,12 @@ gcloud builds log "$BUILD_ID" --project="$PROJECT_ID" --region=europe-west9 | ta
 - **Severity:** Informational / Self-Healing (`WARNING` in [`conversational_app/app/agent.py`](../conversational_app/app/agent.py)).
 - **Root Cause:** Because `filter_smart` uses live `google_search` grounding, Vertex AI cannot enforce constrained JSON schema decoding on that step. When the model returns prose around or instead of strict JSON, `parse_filter_smart` routes it to `json_parser` (`repair_json`) to repair it cleanly.
 - **Diagnostic Check:** Check frequency via `gcloud logging read 'textPayload:"Routing to json_parser"'`.
-- **Resolution:** No action needed for occasional repairs (`< 10%`). If occurring on most `filter_smart` turns, tune [`filter_smart/prompt.py`](../conversational_app/app/sub_agents/filter_smart/prompt.py) and run **[`RB-09`](runbooks.md#rb-09-ai-quality-regression--running-the-7-metric-geap-eval--loss-flywheel)**.
+- **Resolution:** No action needed for occasional repairs (`< 10%`). If occurring on most `filter_smart` turns, tune [`filter_smart/prompt.py`](../conversational_app/app/sub_agents/filter_smart/prompt.py) and run **[`RB-09`](runbooks.md#rb-09-ai-quality-regression--running-the-10-metric-geap-eval--loss-flywheel)**.
 
 ### 4.5 Frontend Shows `"No flights found or invalid response format."` Despite `HTTP 200`
 - **Root Cause:** When `flights_search_app` receives unparseable non-JSON text from the LLM (for instance, `MAX_TOKENS` truncating the 15-flight JSON output), [`flights_search_app/app/main.py`](../flights_search_app/app/main.py) degrades gracefully to `{"status": "success", "results": [{"raw_text": "..."}]}`. [`App.jsx`](../frontend/src/App.jsx) checks `data.results[0]?.flights` and displays this message when `flights` is absent.
 - **Diagnostic Check:** Search logs for `Agent response text was not valid JSON. Returning raw text.`.
-- **Resolution:** Ensure `FLIGHTS_SEARCH_MODEL` uses a model with adequate output token budget for 15 `Flight` objects (`gemini-3.5-flash-lite` or `gemini-3.6-flash`).
+- **Resolution:** Ensure `FLIGHTS_SEARCH_MODEL` uses a model with adequate output token budget for 15 `Flight` objects (`gemini-3.8-flash`, `gemini-3.6-flash`, or baseline `gemini-3.5-flash-lite`).
 
 ---
 
@@ -172,7 +172,7 @@ gcloud builds log "$BUILD_ID" --project="$PROJECT_ID" --region=europe-west9 | ta
   ```text
   [RegionalFailover] Primary endpoint https://...-ew.a.run.app/api/v1/run-conversational returned HTTP 503. Retrying against warm secondary endpoint https://...-ew1.a.run.app/api/v1/run-conversational.
   ```
-- **Root Cause:** Primary `europe-west9` backend returned `HTTP >= 500` or suffered a network error; browser failover succeeded against warm `europe-west1`.
+- **Root Cause:** Primary `europe-west9` backend exceeded the frontend's **`12s` `AbortController` timeout** (`DEFAULT_REQUEST_TIMEOUT_MS = 12000`), returned `HTTP >= 500`, or suffered a network error; browser failover succeeded against warm `europe-west1` with a fresh `AbortController` within the `<= 25s` RTO.
 - **Diagnostic Check:** Run `./deployment/validate_dr.sh --env prod --probe-only` and check `europe-west9` error logs.
 - **Resolution:** Treat as an early warning of primary region degradation—investigate `europe-west9` via **[`RB-01`](runbooks.md#rb-01-production-service-outage--elevated-5xx--triage--immutable-rollback)** or **[`RB-02`](runbooks.md#rb-02-primary-region-europe-west9-outage--multi-region-failover--recovery)**.
 

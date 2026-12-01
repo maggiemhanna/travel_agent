@@ -1,0 +1,67 @@
+<mxfile host="app.diagrams.net" modified="2026-12-01T18:55:00.000Z" agent="Jetski" version="24.7.17">
+  <diagram id="prod-arch" name="Production Architecture">
+    <mxGraphModel dx="1100" dy="650" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="980" pageHeight="545" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Travel Agent Platform — Multi-Region Cloud Run &amp; Vertex AI Production Topology" style="text;html=1;align=center;verticalAlign=middle;fontStyle=1;fontSize=15;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="90" y="10" width="800" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="browser" value="&lt;b&gt;End-User Web Browser (React 18 SPA)&lt;/b&gt;&lt;br&gt;session_id state + postWithRegionalFailover() (12s AbortController timeout)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#334155;strokeWidth=2;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="260" y="50" width="460" height="58" as="geometry" />
+        </mxCell>
+        <mxCell id="primary-group" value="Primary Region: europe-west9 (Paris) — Active Traffic" style="swimlane;rounded=1;fillColor=#eff6ff;strokeColor=#3b82f6;fontColor=#1d4ed8;fontStyle=1;startSize=28;" vertex="1" parent="1">
+          <mxGeometry x="28" y="152" width="446" height="205" as="geometry" />
+        </mxCell>
+        <mxCell id="p-fe" value="&lt;b&gt;frontend (Nginx 1.27 :8080)&lt;/b&gt;&lt;br&gt;min=2, max=20 | 1 vCPU / 512Mi | Generates /env-config.js at boot" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#60a5fa;fontColor=#0f172a;" vertex="1" parent="primary-group">
+          <mxGeometry x="18" y="38" width="410" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="p-fs" value="&lt;b&gt;flights-search-app (:8080)&lt;/b&gt;&lt;br&gt;POST /api/v1/run-flights-search&lt;br&gt;CircuitBreaker | min=2..20 | 60s&lt;br&gt;2 vCPU / 2Gi | Internal LB | IAM" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#60a5fa;fontColor=#0f172a;" vertex="1" parent="primary-group">
+          <mxGeometry x="18" y="102" width="198" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="p-conv" value="&lt;b&gt;conversational-app (:8080)&lt;/b&gt;&lt;br&gt;POST /api/v1/run-conversational&lt;br&gt;5-Agent Workflow + CircuitBreaker&lt;br&gt;Vertex Sessions | Contract Guard" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#60a5fa;fontColor=#0f172a;" vertex="1" parent="primary-group">
+          <mxGeometry x="230" y="102" width="198" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="secondary-group" value="Warm Standby Region: europe-west1 (Belgium) — Prod DR" style="swimlane;rounded=1;dashed=1;fillColor=#f0fdfa;strokeColor=#0d9488;fontColor=#0f766e;fontStyle=1;startSize=28;" vertex="1" parent="1">
+          <mxGeometry x="506" y="152" width="446" height="205" as="geometry" />
+        </mxCell>
+        <mxCell id="s-fe" value="&lt;b&gt;frontend (:8080 — Warm Standby UI)&lt;/b&gt;&lt;br&gt;min=1, max=20 | Symmetric /env-config.js (targets Belgium first)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#5eead4;fontColor=#0f172a;" vertex="1" parent="secondary-group">
+          <mxGeometry x="18" y="38" width="410" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="s-fs" value="&lt;b&gt;flights-search-app (:8080)&lt;/b&gt;&lt;br&gt;Warm Standby Endpoint&lt;br&gt;ADK Agent | min=1..20&lt;br&gt;2 vCPU / 2Gi | SA: runtime" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#5eead4;fontColor=#0f172a;" vertex="1" parent="secondary-group">
+          <mxGeometry x="18" y="102" width="198" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="s-conv" value="&lt;b&gt;conversational-app (:8080)&lt;/b&gt;&lt;br&gt;Warm Standby Endpoint&lt;br&gt;5-Agent ADK Workflow | min=1..20&lt;br&gt;2 vCPU / 2Gi | SA: runtime" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#5eead4;fontColor=#0f172a;" vertex="1" parent="secondary-group">
+          <mxGeometry x="230" y="102" width="198" height="86" as="geometry" />
+        </mxCell>
+        <mxCell id="backing-group" value="Google Cloud Managed AI &amp; Stateful Platform Assets" style="swimlane;rounded=1;fillColor=#f1f5f9;strokeColor=#94a3b8;fontColor=#334155;fontStyle=1;startSize=28;" vertex="1" parent="1">
+          <mxGeometry x="28" y="395" width="924" height="130" as="geometry" />
+        </mxCell>
+        <mxCell id="b-vertex" value="&lt;b&gt;Vertex AI Gemini &amp; Sessions&lt;/b&gt;&lt;br&gt;Primary: gemini-3.8-flash (eu-west9)&lt;br&gt;Backup: gemini-3.6-flash (CircuitBreaker)&lt;br&gt;VertexAiSessionService (durable state)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#cbd5e1;fontColor=#0f172a;" vertex="1" parent="backing-group">
+          <mxGeometry x="16" y="35" width="222" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="b-search" value="&lt;b&gt;Google Search Grounding&lt;/b&gt;&lt;br&gt;Live web verification for cabin&lt;br&gt;filter_smart sub-agent only" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#cbd5e1;fontColor=#0f172a;" vertex="1" parent="backing-group">
+          <mxGeometry x="250" y="35" width="206" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="b-ar" value="&lt;b&gt;Artifact Registry (Stateful)&lt;/b&gt;&lt;br&gt;europe-west9 + europe-west1&lt;br&gt;Retains 15 recent tags / service" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#cbd5e1;fontColor=#0f172a;" vertex="1" parent="backing-group">
+          <mxGeometry x="468" y="35" width="214" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="b-gcs" value="&lt;b&gt;GCS Terraform State (Stateful)&lt;/b&gt;&lt;br&gt;gs://&amp;lt;PROJECT_ID&amp;gt;-tfstate (EU)&lt;br&gt;Object Versioning enabled" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#cbd5e1;fontColor=#0f172a;" vertex="1" parent="backing-group">
+          <mxGeometry x="694" y="35" width="214" height="80" as="geometry" />
+        </mxCell>
+        <mxCell id="e-primary" value="1. Load SPA + POST /api/v1/*" style="endArrow=classic;html=1;strokeColor=#2563eb;strokeWidth=2;fontColor=#1d4ed8;fontStyle=1;" edge="1" source="browser" target="primary-group" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-standby" value="2. Auto Failover on Timeout / 5xx (&lt;= 25s RTO)" style="endArrow=classic;dashed=1;html=1;strokeColor=#0d9488;strokeWidth=2;fontColor=#0f766e;fontStyle=1;" edge="1" source="browser" target="secondary-group" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-p-backing" style="endArrow=classic;html=1;strokeColor=#475569;strokeWidth=2;" edge="1" source="primary-group" target="backing-group" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-s-backing" style="endArrow=classic;html=1;strokeColor=#475569;strokeWidth=2;" edge="1" source="secondary-group" target="backing-group" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

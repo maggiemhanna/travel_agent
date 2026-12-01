@@ -1,12 +1,12 @@
 # Travel Agent Platform — API, Integration & SDK Reference
 
-Complete HTTP API reference, OpenAPI 3.1 contract guide, stateless client integration architecture, and JavaScript/Python SDK documentation for the **Travel Agent** multi-agent platform.
+Complete HTTP API reference, OpenAPI 3.1 contract guide, durable Vertex AI multi-turn session integration architecture, and JavaScript/Python SDK documentation for the **Travel Agent** multi-agent platform.
 
 | Field | Details |
 | :--- | :--- |
 | **Document ID** | `OPS-API-001` |
 | **Target Audience** | Frontend Engineers, Backend / AI Engineers, Partner API Integrators |
-| **Scope** | `/api/v1` REST contracts, OpenAPI 3.1 governance, stateless UI integration flow, IAM/CORS auth, and JS/Python SDKs |
+| **Scope** | `/api/v1` REST contracts, OpenAPI 3.1 governance, durable Vertex AI session flow, IAM/CORS auth, and JS/Python SDKs |
 | **API Contract Version** | `1.0.0` (`X-API-Version: 1.0.0`, OpenAPI `3.1.0`) |
 | **Documentation Suite** | [Operational Hub](operational_documentation.md) · [Onboarding](onboarding_guide.md) · **API & SDK (Current)** · [Deployment](deployment_guide.md) · [Runbooks](runbooks.md) · [Troubleshooting](troubleshooting_guide.md) · [Root README](../README.md) |
 
@@ -25,7 +25,7 @@ Complete HTTP API reference, OpenAPI 3.1 contract guide, stateless client integr
    - [4.1 Standalone Specialist Sub-Agent APIs (`:8002`–`:8006`)](#41-standalone-specialist-sub-agent-apis-80028006)
    - [4.2 Health, Readiness & Frontend Config Endpoints](#42-health-readiness--frontend-config-endpoints)
 5. [Client Integration Guide](#5-client-integration-guide)
-   - [5.1 Stateless Multi-Service Integration Sequence](#51-stateless-multi-service-integration-sequence)
+   - [5.1 Stateful Multi-Service Integration Sequence](#51-stateful-multi-service-integration-sequence)
    - [5.2 Authentication, IAM & CORS](#52-authentication-iam--cors)
    - [5.3 Resilience, Failover & Error Handling](#53-resilience-failover--error-handling)
 6. [SDK & Client Library Reference](#6-sdk--client-library-reference)
@@ -100,8 +100,8 @@ Implemented in [`flights_search_app/app/app_utils/versioning.py`](../flights_sea
 
 | Method | Path | Operation ID | Status Codes | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/run-flights-search` | `run_flights_search_v1` | `200`, `422`, `500` | **Canonical:** Generates 15 simulated round-trip itineraries matching search criteria. |
-| `POST` | `/run-flights-search` | `run_flights_search_legacy` | `200`, `422`, `500` | **Deprecated alias:** Identical behavior + RFC 8594 deprecation headers. |
+| `POST` | `/api/v1/run-flights-search` | `run_flights_search_v1` | `200`, `422`, `500`, `503` | **Canonical:** Generates 15 simulated round-trip itineraries matching search criteria (`503` + `Retry-After` if both primary & fallback circuit breakers are open). |
+| `POST` | `/run-flights-search` | `run_flights_search_legacy` | `200`, `422`, `500`, `503` | **Deprecated alias:** Identical behavior + RFC 8594 deprecation headers. |
 | `GET` | `/` | `root__get` | `200` | Service status banner (`RootInfoResponse`). |
 | `GET` | `/healthz` | `healthz_healthz_get` | `200` | Zero-I/O Cloud Run liveness probe (`LivenessResponse`). |
 | `GET` | `/readyz` | `readyz_readyz_get` | `200`, `503` | Startup/readiness check of ADK `App`, models, and Vertex AI env vars. |
@@ -200,8 +200,9 @@ Implemented in [`flights_search_app/app/app_utils/versioning.py`](../flights_sea
 
 | Method | Path | Operation ID | Status Codes | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/run-conversational` | `run_conversational_v1` | `200`, `422`, `500` | **Canonical:** Executes the 5-agent ADK v2 workflow graph. |
-| `POST` | `/run-conversational` | `run_conversational_legacy` | `200`, `422`, `500` | **Deprecated alias:** Identical behavior + RFC 8594 deprecation headers. |
+| `POST` | `/api/v1/run-conversational` | `run_conversational_v1` | `200`, `422`, `500`, `503` | **Canonical:** Executes the 5-agent ADK v2 workflow graph with durable session state, runtime contract enforcement (`enforce_conversational_contract`), and circuit breaker protection (`503` + `Retry-After`). |
+| `POST` | `/run-conversational` | `run_conversational_legacy` | `200`, `422`, `500`, `503` | **Deprecated alias:** Identical behavior + RFC 8594 deprecation headers. |
+| `DELETE` | `/api/v1/sessions/{session_id}` | `delete_session_v1` | `200`, `404` | Deletes a server-managed multi-turn session from Vertex AI Session Service (prod) or `BoundedInMemorySessionManager` (local dev). |
 | `GET` | `/` | `root__get` | `200` | Service status banner (`RootInfoResponse`). |
 | `GET` | `/healthz` | `healthz_healthz_get` | `200` | Zero-I/O Cloud Run liveness probe (`LivenessResponse`). |
 | `GET` | `/readyz` | `readyz_readyz_get` | `200`, `503` | Validates ADK workflow graph, all 5 sub-agent model bindings, and Vertex AI env vars. |
@@ -210,9 +211,10 @@ Implemented in [`flights_search_app/app/app_utils/versioning.py`](../flights_sea
 
 | Field | Type | Required | OpenAPI Bounds | Default | Validation Rules |
 | :--- | :--- | :---: | :--- | :--- | :--- |
+| `session_id` | `string \| null` | No | `minLength: 1`, `maxLength: 128` | `null` | Optional server-managed session ID to continue an existing multi-turn conversation (omit on turn 1; reuse the `session_id` returned by the server on subsequent turns). |
 | `user_message` | `string` | Yes | `minLength: 1`, `maxLength: 4000` | — | Rejects blank or whitespace-only messages. |
 | `flights_search_input` | `FlightParams` | Yes | Strings `1..200`, `passengers` `1..9` | — | Active `origin`, `destination`, `departure_date`, `return_date`, and `passengers`. |
-| `conversational_history` | `string[]` | No | — | `[]` | Prior turns formatted as `"role: message"` (e.g., `"bot: Hello..."`, `"user: direct only"`). |
+| `conversational_history` | `string[]` | No | — | `[]` | Optional initial turns formatted as `"role: message"`; managed automatically by the backend across turns when `session_id` is reused. |
 | `flights_input` | `Flight[]` | No | `stops >= 0` | `[]` | Currently displayed flight itineraries to filter. |
 
 #### Response Schema: `ConversationalResponse` & `ConversationalOutput`
@@ -335,11 +337,12 @@ For local component isolation and sub-agent E2E testing, each specialist in [`co
 
 ## 5. Client Integration Guide
 
-### 5.1 Stateless Multi-Service Integration Sequence
+### 5.1 Stateful Multi-Service Integration Sequence
 
-Because neither backend persists user state across HTTP requests, **the client owns the active UI state** (`flights`, `searchParams`, and `messages`) and passes it into each conversational turn. Reference implementation: [`frontend/src/App.jsx`](../frontend/src/App.jsx) and [`frontend/src/ChatWidget.jsx`](../frontend/src/ChatWidget.jsx).
+In production (`SESSION_BACKEND=vertex`), `conversational-app` persists multi-turn conversation state in **Vertex AI Session Service (`VertexAiSessionService` via `VertexAiSessionManager`)**, surviving container restarts, scale-to-zero, and cross-region failover. Local development and offline unit tests use `BoundedInMemorySessionManager` (`SESSION_BACKEND=in_memory`). The browser holds the active search results (`flights`, `searchParams`) and passes the server-assigned `session_id` across chat turns. Reference implementation: [`frontend/src/App.jsx`](../frontend/src/App.jsx) and [`frontend/src/ChatWidget.jsx`](../frontend/src/ChatWidget.jsx).
 
-![Stateless Multi-Service Integration Sequence](diagrams/stateless_integration_sequence.svg)
+![Stateful Multi-Service Integration Sequence](diagrams/stateful_integration_sequence.svg)
+*(Editable source: [`docs/diagrams/stateful_integration_sequence.drawio`](diagrams/stateful_integration_sequence.drawio))*
 
 #### Client Action Matrix for `ConversationalOutput`
 
@@ -374,7 +377,10 @@ Because neither backend persists user state across HTTP requests, **the client o
 | **Plain-text LLM fallback** | `200` | `{"status": "success", "results": {"raw_text": "..."}}` (or `[{"raw_text": "..."}]`) | Check for `raw_text` before accessing `flights` / `agent_decision`; display safely or prompt retry. |
 | **Input validation failure** | `422` | `{"detail": [{"loc": [...], "msg": "...", "type": "..."}]}` | Surface validation message to user. **Never retry against secondary region.** |
 | **Primary + backup LLM failed** | `500` | `{"detail": "Internal Server Error during request processing."}` | Retry once against warm secondary Cloud Run URL (`europe-west1`) if configured. |
-| **Revision unready** | `503` | `{"status": "not_ready", "service": "...", "errors": [...]}` | Retry once against warm secondary Cloud Run URL (`europe-west1`). |
+| **Circuit breaker OPEN / Revision unready** | `503` | `{"detail": "..."}` with `Retry-After` header (when both primary & fallback circuits are open) or `{"status": "not_ready", ...}` | Retry once against warm secondary Cloud Run URL (`europe-west1`), or honor `Retry-After` if both regions are degraded. |
+
+> [!NOTE]
+> **Runtime Output Contract Enforcement:** Every non-`raw_text` response from `conversational-app` passes through [`contract_validator.py`](../conversational_app/app/app_utils/contract_validator.py) (`enforce_conversational_contract`) before returning `HTTP 200`, ensuring hallucinated flight numbers or mutated prices are sanitized out at runtime.
 
 ---
 
@@ -382,11 +388,12 @@ Because neither backend persists user state across HTTP requests, **the client o
 
 ### 6.1 Frontend JavaScript SDK (`frontend/src/apiClient.js`)
 
-Zero-dependency ES module at [`frontend/src/apiClient.js`](../frontend/src/apiClient.js) (unit-tested in [`frontend/src/apiClient.test.js`](../frontend/src/apiClient.test.js)):
+Zero-dependency ES module at [`frontend/src/apiClient.js`](../frontend/src/apiClient.js) (unit-tested in [`frontend/src/apiClient.test.js`](../frontend/src/apiClient.test.js); React UI components tested with Vitest in `App.test.jsx` and `ChatWidget.test.jsx`):
 
 - **`API_V1_PREFIX`** (`'/api/v1'`) — Canonical route prefix constant.
+- **`DEFAULT_REQUEST_TIMEOUT_MS`** (`12000`) — Default per-attempt `12s` `AbortController` timeout ensuring dual-region failover completes within the `<= 25s` RTO.
 - **`resolveBackendUrl(envKey, defaultUrl = '')`** — Resolves base URLs using 3-tier precedence (`window.__ENV__[envKey]` → `import.meta.env[envKey]` → `defaultUrl`) and strips trailing slashes.
-- **`postWithRegionalFailover({ primaryUrl, fallbackUrl = '', path, payload, fetchImpl = fetch })`** — Sends `POST` JSON to `primaryUrl` and retries **once** against `fallbackUrl` on network `TypeError` or `HTTP >= 500` (returns `4xx` responses immediately).
+- **`postWithRegionalFailover({ primaryUrl, fallbackUrl = '', path, payload, timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS, fetchImpl = fetch })`** — Sends `POST` JSON to `primaryUrl` with a per-attempt `AbortController` timeout (`12s` default) and retries **once** with a fresh `AbortController` against `fallbackUrl` on timeout (`AbortError`), network `TypeError`, or `HTTP >= 500` (returns `4xx` responses immediately; throws `RangeError` if `timeoutMs` is invalid).
 - **`parseFlightPrice(priceStr)`** — Extracts non-negative numbers from multi-currency strings (`"520 EUR"` → `520`, `"£1,250.50"` → `1250.5`), or `Number.NaN` if invalid.
 
 ```javascript

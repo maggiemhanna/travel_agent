@@ -33,7 +33,7 @@ Step-by-step onboarding guide to take a new developer or SRE from a fresh clone 
 | :--- | :---: | :--- | :--- |
 | **Phase 1: Local Boot** | **First 30 Min** | Authenticate keyless ADC, install dependencies, pass offline unit tests, and boot all 3 services locally. | Run a live flight search & all 4 chat intents at `http://localhost:5173`. |
 | **Phase 2: System Fluency** | **Day 1** | Understand the ADK v2 5-agent workflow graph, OpenAPI 3.1 contract governance, and testing tiers. | Inspect Swagger UIs (`/docs`), trace `ADK Plugin Telemetry` logs, and run integration suites. |
-| **Phase 3: Production Readiness** | **Week 1** | Master Cloud Build promotion, 7-metric GEAP AI evaluation, and multi-region DR drills. | Run `./deployment/deploy.sh pr-check dev`, pass local DR/backup self-tests, and merge first PR. |
+| **Phase 3: Production Readiness** | **Week 1** | Master Cloud Build promotion, 10-metric GEAP AI evaluation, and multi-region DR drills. | Run `./deployment/deploy.sh pr-check dev`, pass local DR/backup self-tests, and merge first PR. |
 
 ---
 
@@ -150,16 +150,16 @@ In the Web Dashboard, click **Search Flights** (`Paris` → `New York`), open th
 
 Keep five core architectural principles in mind when navigating or changing the system:
 
-1. **100% Stateless Per-Request Execution:**
-   There is no database or server-side session cache. `flights-search-app` generates 15 simulated itineraries and returns them to the browser ([`App.jsx`](../frontend/src/App.jsx)). On every chat turn, [`ChatWidget.jsx`](../frontend/src/ChatWidget.jsx) sends `user_message`, `conversational_history`, `flights_search_input`, and the current `flights_input` list to `conversational-app`, which runs inside an ephemeral `InMemorySessionService` (`uuid4()`) and discards state immediately after responding.
+1. **Durable Production Sessions (`VertexAiSessionService`) & Lightweight Local Mode:**
+   `flights-search-app` generates 15 simulated itineraries per request and returns them to the browser ([`App.jsx`](../frontend/src/App.jsx)). On every chat turn, [`ChatWidget.jsx`](../frontend/src/ChatWidget.jsx) sends `user_message`, `session_id` (after turn 1), `flights_search_input`, and the current `flights_input` list to `conversational-app`. In production (`SESSION_BACKEND=vertex`), `conversational-app` persists multi-turn conversation state in **Vertex AI Session Service (`VertexAiSessionService` via `VertexAiSessionManager`)** so chats survive container restarts, scale-to-zero, and cross-region failover. Local development and unit tests default to `BoundedInMemorySessionManager` (`SESSION_BACKEND=in_memory`).
 2. **Directed Workflow Graph Over Monolithic Prompts (`ADK v2 Workflow`):**
-   [`conversational_app/app/agent.py`](../conversational_app/app/agent.py) wires five specialized sub-agents through deterministic routing functions (`route_engage` → specialist → `finalize_output`).
+   [`conversational_app/app/agent.py`](../conversational_app/app/agent.py) wires five specialized sub-agents through deterministic routing functions (`route_engage` → specialist → `finalize_output`), followed by runtime output contract enforcement (`enforce_conversational_contract`).
 3. **Strict Tool Isolation & Self-Healing JSON Repair:**
    `filter_smart` is the **only** agent equipped with `google_search` (`inspiration`, `engage`, `filter`, and `json_parser` run tool-free with constrained Pydantic `output_schema`s). Because Vertex AI cannot enforce constrained JSON decoding simultaneously with live `google_search` calls, `parse_filter_smart` validates the response and automatically routes malformed text to `json_parser` (`repair_json`) before `finalize_output`.
 4. **Dual-Mode Execution (In-Process `:8001` vs. Standalone `:8002`–`:8006`):**
    In production and standard local runs, `conversational_app` (`:8001`) executes all 5 sub-agents in-process. However, every `app/sub_agents/<name>/main.py` also defines an isolated FastAPI server (`:8002`–`:8006`) so you can run, `curl`, and E2E-test a single specialist independently.
 5. **Build-Once Frontend & Concentric Resilience:**
-   `frontend` generates `/usr/share/nginx/html/env-config.js` (`window.__ENV__`) at Cloud Run container boot rather than baking URLs at build time, enabling automatic browser failover (`europe-west9` → `europe-west1`) layered on top of backend 5x retries and `gemini-3.5-flash-lite` → `gemini-3.6-flash` model failover.
+   `frontend` generates `/usr/share/nginx/html/env-config.js` (`window.__ENV__`) at Cloud Run container boot rather than baking URLs at build time, enabling automatic browser failover (`europe-west9` → `europe-west1`) with a `12s` per-attempt `AbortController` timeout (`<= 25s` RTO), layered on top of backend async `CircuitBreaker` protection, 5x retries, and `gemini-3.8-flash` (baseline benchmark: `gemini-3.5-flash-lite`) → `gemini-3.6-flash` model failover.
 
 ---
 
@@ -197,11 +197,11 @@ travel_agent/
 
 Run the relevant verification tiers before opening a Pull Request targeting `main`:
 
-1. **Tier 1 — Offline Unit, Fault-Injection & OpenAPI Contract Tests (Mandatory on every PR):**
+1. **Tier 1 — Offline Unit, Coverage (`pytest-cov >= 70%`), Vitest UI, Fault-Injection & OpenAPI Contract Tests (Mandatory on every PR):**
    ```bash
-   (cd flights_search_app && python3 -m pytest tests/unit -v)
-   (cd conversational_app && python3 -m pytest tests/unit -v)
-   (cd frontend && npm test && npm run build)
+   (cd flights_search_app && python3 -m pytest tests/unit -v --cov=app --cov-fail-under=70)
+   (cd conversational_app && python3 -m pytest tests/unit -v --cov=app --cov-fail-under=70)
+   (cd frontend && npm test && npm run build)   # Runs node --test apiClient.test.js + Vitest React UI tests
    ```
    > [!IMPORTANT]
    > CI executes [`flights_search_app/tests/unit/test_api_versioning_and_contracts.py`](../flights_search_app/tests/unit/test_api_versioning_and_contracts.py) and [`conversational_app/tests/unit/test_api_versioning_and_contracts.py`](../conversational_app/tests/unit/test_api_versioning_and_contracts.py) on every PR and CD run. Modifying any Pydantic field or FastAPI route without running `python3 -m app.export_openapi` will fail Stage 1 immediately.
@@ -222,17 +222,19 @@ Run the relevant verification tiers before opening a Pull Request targeting `mai
    cd conversational_app && python3 -m pytest tests/e2e/test_filter_smart.py -v -s
    ```
 
-4. **Tier 4 — 50-Scenario 7-Metric GEAP Evaluation Suite (Mandatory when changing prompts or Gemini models):**
+4. **Tier 4 — 50-Scenario 10-Metric GEAP Evaluation Suite (Mandatory when changing prompts or Gemini models):**
    ```bash
    cd conversational_app
    python3 -m tests.eval.scripts.run_evaluation --run-name my_feature_branch
    ```
 
-5. **Tier 5 — Resilience Script Self-Tests & Remote PR Gate:**
+5. **Tier 5 — Resilience Script Self-Tests, Load Tests (`tests/load/`) & Remote PR Gate:**
    ```bash
    ./deployment/validate_dr.sh --local-self-test
    ./deployment/verify_backups.sh --local-self-test
    ./deployment/deploy.sh pr-check dev
+   # Optional load testing against staging/prod (see tests/load/README.md):
+   # locust -f tests/load/locustfile.py   or   k6 run tests/load/k6_load_test.js
    ```
 
 ---

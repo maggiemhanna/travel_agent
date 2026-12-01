@@ -1,0 +1,85 @@
+<mxfile host="app.diagrams.net" modified="2026-12-01T18:55:00.000Z" agent="Jetski" version="24.7.17">
+  <diagram id="gcp-cloud-arch" name="GCP Cloud Architecture">
+    <mxGraphModel dx="1400" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1680" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Travel Agent Multi-Agent Platform — End-to-End Google Cloud Architecture" style="text;html=1;align=center;verticalAlign=middle;fontStyle=1;fontSize=18;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="340" y="16" width="1000" height="36" as="geometry" />
+        </mxCell>
+        <mxCell id="cicd-lane" value="CI/CD, Modular Terraform IaC &amp; Stateful Artifacts" style="swimlane;rounded=1;fillColor=#fffbeb;strokeColor=#d97706;fontColor=#92400e;fontStyle=1;startSize=30;" vertex="1" parent="1">
+          <mxGeometry x="28" y="80" width="380" height="900" as="geometry" />
+        </mxCell>
+        <mxCell id="gh" value="&lt;b&gt;GitHub Repository &amp; Triggers&lt;/b&gt;&lt;br&gt;PR Checks (pytest-cov &gt;= 70%, Vitest UI, TF Validate)&lt;br&gt;main → staging | v* Tag + Manual Approval → prod" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f59e0b;fontColor=#0f172a;" vertex="1" parent="cicd-lane">
+          <mxGeometry x="20" y="50" width="340" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="cb" value="&lt;b&gt;Google Cloud Build (5-Stage CD)&lt;/b&gt;&lt;br&gt;SA: travel-agent-cicd (default SAs stripped of editor/owner)&lt;br&gt;Unit Tests → TF Bootstrap → Parallel Docker Builds → TF Deploy → Smoke" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f59e0b;fontColor=#0f172a;" vertex="1" parent="cicd-lane">
+          <mxGeometry x="20" y="170" width="340" height="100" as="geometry" />
+        </mxCell>
+        <mxCell id="tf" value="&lt;b&gt;Modular Terraform 1.9.8 + GCS Remote State&lt;/b&gt;&lt;br&gt;modules/cloud_run_service &amp; modules/artifact_registry&lt;br&gt;moved blocks + prod_security_guardrails preconditions&lt;br&gt;gs://&amp;lt;PROJECT_ID&amp;gt;-tfstate (EU, Object Versioning)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f59e0b;fontColor=#0f172a;" vertex="1" parent="cicd-lane">
+          <mxGeometry x="20" y="300" width="340" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="ar" value="&lt;b&gt;Artifact Registry (Dual-Region)&lt;/b&gt;&lt;br&gt;europe-west9 + europe-west1&lt;br&gt;Immutable Git SHA + :latest tags (retains 15/service)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f59e0b;fontColor=#0f172a;" vertex="1" parent="cicd-lane">
+          <mxGeometry x="20" y="440" width="340" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="iam" value="&lt;b&gt;3-Way Least-Privilege IAM Separation&lt;/b&gt;&lt;br&gt;• travel-agent-cicd (Cloud Build / TF)&lt;br&gt;• travel-agent-runtime (Vertex AI, Logging, Trace)&lt;br&gt;• travel-agent-frontend (Logging only)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f59e0b;fontColor=#0f172a;" vertex="1" parent="cicd-lane">
+          <mxGeometry x="20" y="560" width="340" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="obs" value="&lt;b&gt;Cloud Logging, Trace &amp; Load Tests&lt;/b&gt;&lt;br&gt;ExecutionTelemetryPlugin parity across backends&lt;br&gt;PII-safe sanitize_request_metadata()&lt;br&gt;Locust &amp; k6 suites (tests/load/)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#f59e0b;fontColor=#0f172a;" vertex="1" parent="cicd-lane">
+          <mxGeometry x="20" y="700" width="340" height="110" as="geometry" />
+        </mxCell>
+        <mxCell id="browser" value="&lt;b&gt;End-User Web Browser — React 18 + Vite SPA (App.jsx &amp; ChatWidget.jsx)&lt;/b&gt;&lt;br&gt;Multi-Turn session_id • Runtime /env-config.js • 12s AbortController Timeout • postWithRegionalFailover() (&lt;= 25s RTO)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#334155;strokeWidth=2;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="450" y="80" width="1190" height="84" as="geometry" />
+        </mxCell>
+        <mxCell id="primary" value="Primary Region: europe-west9 (Paris) — Active Production Traffic" style="swimlane;rounded=1;fillColor=#eff6ff;strokeColor=#2563eb;fontColor=#1d4ed8;fontStyle=1;startSize=30;" vertex="1" parent="1">
+          <mxGeometry x="450" y="210" width="720" height="460" as="geometry" />
+        </mxCell>
+        <mxCell id="p-fe" value="&lt;b&gt;frontend — React 18 SPA + Nginx 1.27 (:8080)&lt;/b&gt;&lt;br&gt;1 vCPU / 512Mi | min=2..20 (prod) | SA: travel-agent-frontend | /readyz &amp; /healthz" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#60a5fa;fontColor=#0f172a;" vertex="1" parent="primary">
+          <mxGeometry x="20" y="45" width="680" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="p-fs" value="&lt;b&gt;flights-search-app (:8080)&lt;/b&gt;&lt;br&gt;POST /api/v1/run-flights-search&lt;br&gt;ADK flights_search Agent&lt;br&gt;CircuitBreaker (503) • PII-safe logs&lt;br&gt;2 vCPU / 2Gi • timeout=60s (prod)&lt;br&gt;Internal LB • allow_public_access=false&lt;br&gt;SA: travel-agent-runtime" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#60a5fa;fontColor=#0f172a;" vertex="1" parent="primary">
+          <mxGeometry x="20" y="130" width="250" height="305" as="geometry" />
+        </mxCell>
+        <mxCell id="p-conv" value="&lt;b&gt;conversational-app (:8080 — ADK v2 Workflow)&lt;/b&gt;&lt;br&gt;POST /api/v1/run-conversational | DELETE /api/v1/sessions/{id}&lt;br&gt;&lt;br&gt;In-Process 5-Agent Graph:&lt;br&gt;1. engage → 2. inspiration | 3. filter | 4. filter_smart (google_search) → 5. json_parser → finalize_output&lt;br&gt;&lt;br&gt;VertexAiSessionService (prod) • CircuitBreaker (503)&lt;br&gt;Runtime contract_validator • PII-safe logs • timeout=60s&lt;br&gt;SA: travel-agent-runtime" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#60a5fa;fontColor=#0f172a;" vertex="1" parent="primary">
+          <mxGeometry x="290" y="130" width="410" height="305" as="geometry" />
+        </mxCell>
+        <mxCell id="standby" value="Warm Standby: europe-west1 (Belgium — Prod DR)" style="swimlane;rounded=1;dashed=1;fillColor=#f0fdfa;strokeColor=#0d9488;fontColor=#0f766e;fontStyle=1;startSize=30;" vertex="1" parent="1">
+          <mxGeometry x="1200" y="210" width="440" height="460" as="geometry" />
+        </mxCell>
+        <mxCell id="s-fe" value="&lt;b&gt;frontend (:8080 — Warm Standby UI)&lt;/b&gt;&lt;br&gt;min=1..20 | Symmetric /env-config.js (Belgium first)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#5eead4;fontColor=#0f172a;" vertex="1" parent="standby">
+          <mxGeometry x="20" y="45" width="400" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="s-fs" value="&lt;b&gt;flights-search-app (:8080 — Warm Standby)&lt;/b&gt;&lt;br&gt;min=1..20 | 2 vCPU / 2Gi | timeout=60s (prod)&lt;br&gt;Local Belgium Artifact Registry" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#5eead4;fontColor=#0f172a;" vertex="1" parent="standby">
+          <mxGeometry x="20" y="130" width="400" height="135" as="geometry" />
+        </mxCell>
+        <mxCell id="s-conv" value="&lt;b&gt;conversational-app (:8080 — Warm Standby)&lt;/b&gt;&lt;br&gt;min=1..20 | Full 5-Agent Workflow + Vertex Sessions&lt;br&gt;CircuitBreaker + Contract Guard | deletion_protection=true" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#5eead4;fontColor=#0f172a;" vertex="1" parent="standby">
+          <mxGeometry x="20" y="285" width="400" height="150" as="geometry" />
+        </mxCell>
+        <mxCell id="ai-plane" value="Managed AI, Sessions, Grounding &amp; Quality Plane" style="swimlane;rounded=1;fillColor=#f5f3ff;strokeColor=#7c3aed;fontColor=#5b21b6;fontStyle=1;startSize=30;" vertex="1" parent="1">
+          <mxGeometry x="450" y="720" width="1190" height="260" as="geometry" />
+        </mxCell>
+        <mxCell id="ai-gemini" value="&lt;b&gt;Google Cloud Vertex AI (europe-west9 in prod)&lt;/b&gt;&lt;br&gt;Primary: gemini-3.8-flash (baseline: gemini-3.5-flash-lite)&lt;br&gt;Auto-Failover: gemini-3.6-flash + CircuitBreaker (503 Retry-After)&lt;br&gt;VertexAiSessionService (durable multi-turn state) • Keyless ADC" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a78bfa;fontColor=#0f172a;" vertex="1" parent="ai-plane">
+          <mxGeometry x="20" y="55" width="400" height="165" as="geometry" />
+        </mxCell>
+        <mxCell id="ai-search" value="&lt;b&gt;Google Search Grounding (ADK Tool)&lt;/b&gt;&lt;br&gt;Least-Privilege: filter_smart sub-agent ONLY&lt;br&gt;Mandatory for cabin amenities (Wi-Fi, legroom, IFE)&lt;br&gt;Skipped for explicit airline/time/stop/price filters" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#5eead4;fontColor=#0f172a;" vertex="1" parent="ai-plane">
+          <mxGeometry x="445" y="55" width="355" height="165" as="geometry" />
+        </mxCell>
+        <mxCell id="ai-geap" value="&lt;b&gt;GEAP AI Evaluation &amp; Loss Flywheel&lt;/b&gt;&lt;br&gt;50 synthetic travel scenarios × 10 quality &amp; cost metrics&lt;br&gt;Leaderboard: 3.201s (3.5-lite) | 6.145s (hybrid) | 7.908s (3.8-flash)&lt;br&gt;Contract validity (&gt;=0.95) &amp; PayGo cost/token budgets" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#a78bfa;fontColor=#0f172a;" vertex="1" parent="ai-plane">
+          <mxGeometry x="825" y="55" width="345" height="165" as="geometry" />
+        </mxCell>
+        <mxCell id="e-b-p" value="1. Active HTTPS" style="endArrow=classic;html=1;strokeColor=#2563eb;strokeWidth=2;fontColor=#1d4ed8;fontStyle=1;" edge="1" source="browser" target="primary" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-b-s" value="2. Auto Failover (&lt;= 25s RTO)" style="endArrow=classic;dashed=1;html=1;strokeColor=#0d9488;strokeWidth=2;fontColor=#0f766e;fontStyle=1;" edge="1" source="browser" target="standby" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-p-ai" value="Gemini + Sessions + Grounding" style="endArrow=classic;html=1;strokeColor=#7c3aed;strokeWidth=2;fontColor=#5b21b6;fontStyle=1;" edge="1" source="primary" target="ai-plane" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e-s-ai" value="Standby AI + Sessions" style="endArrow=classic;dashed=1;html=1;strokeColor=#0d9488;strokeWidth=2;fontColor=#0f766e;fontStyle=1;" edge="1" source="standby" target="ai-plane" parent="1">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

@@ -72,8 +72,8 @@ Instead of relying on a single monolithic prompt or static form filters, the pla
   — *Called in [`conversational_app/app/main.py`](conversational_app/app/main.py)*
 - **Dynamic Conditional Routing:** Dedicated routing steps in the workflow inspect the output of each upstream agent to decide which path to take next—returning a conversational follow-up question, extracting hard database filters, filtering itineraries semantically with live web search, suggesting a new destination and travel dates, or routing a malformed response to a JSON repair agent.  
   — *Implemented in [`conversational_app/app/agent.py`](conversational_app/app/agent.py)*
-- **Isolated Per-Request Session State:** Every incoming API request runs inside a fresh in-memory session with a unique per-request session and user ID. Two users searching for flights or chatting simultaneously never share state or overwrite each other's active itineraries.  
-  — *Implemented in [`flights_search_app/app/main.py`](flights_search_app/app/main.py), [`conversational_app/app/main.py`](conversational_app/app/main.py) & [`conversational_app/app/sub_agents/engage/main.py`](conversational_app/app/sub_agents/engage/main.py)*
+- **Durable Multi-Turn Sessions (`VertexAiSessionService`) & Isolated Per-Request Execution:** In production (`SESSION_BACKEND=vertex`), `conversational-app` persists multi-turn conversation state in **Google Cloud Vertex AI Session Service (`VertexAiSessionService` via `VertexAiSessionManager`)**, surviving container restarts, scale-to-zero, and cross-region failover. Local development and offline unit tests use `BoundedInMemorySessionManager` (`SESSION_BACKEND=in_memory`), while `flights-search-app` runs each search in an isolated per-request session so concurrent users never share or overwrite each other's itineraries.  
+  — *Implemented in [`conversational_app/app/app_utils/session_manager.py`](conversational_app/app/app_utils/session_manager.py), [`conversational_app/app/main.py`](conversational_app/app/main.py) & [`flights_search_app/app/main.py`](flights_search_app/app/main.py)*
 - **Focused Context Window Scoping:** Each specialist agent receives only the specific structured inputs required for its role (such as the user's message, conversation history, or candidate flights) rather than accumulating raw intermediate prompt transcripts from earlier agents, keeping prompts small, fast, and focused.  
   — *Implemented in [`flights_search_app/app/agent.py`](flights_search_app/app/agent.py), [`conversational_app/app/sub_agents/engage/agent.py`](conversational_app/app/sub_agents/engage/agent.py), [`conversational_app/app/sub_agents/filter/agent.py`](conversational_app/app/sub_agents/filter/agent.py), [`conversational_app/app/sub_agents/filter_smart/agent.py`](conversational_app/app/sub_agents/filter_smart/agent.py), [`conversational_app/app/sub_agents/inspiration/agent.py`](conversational_app/app/sub_agents/inspiration/agent.py) & [`conversational_app/app/sub_agents/json_parser/agent.py`](conversational_app/app/sub_agents/json_parser/agent.py)*
 
@@ -167,9 +167,9 @@ The platform runs as three containerized services on **Google Cloud Run** in a c
 - **1.2 Managed Google Cloud Services Used**
   - **Google Cloud Run (Serverless Containers):** Runs `flights-search-app`, `conversational-app`, and `frontend` with automatic HTTPS, startup and ongoing health checks, zero-downtime updates, automatic scaling, optional warm secondary-region backup services in `prod`, and accidental-deletion protection in `prod`.  
     — *Provisioned in [`deployment/terraform/cloud_run.tf`](deployment/terraform/cloud_run.tf)*
-  - **Google Cloud Vertex AI (Gemini Models & AI Evaluation):** Runs all Gemini AI calls (with configurable primary and automatic backup models per service or sub-agent) across all six agents and powers the AI-graded quality checks in the evaluation suite.  
+  - **Google Cloud Vertex AI (Gemini Models, Managed Session Service & AI Evaluation):** Runs all Gemini AI calls (default primary `gemini-3.8-flash` with `gemini-3.6-flash` automatic failover; baseline benchmark `gemini-3.5-flash-lite`) across all six agents, provides durable multi-turn session storage via **Vertex AI Session Service (`VertexAiSessionService`)** in production (`europe-west9`), and powers the AI-graded quality checks in the 10-metric GEAP evaluation suite.  
     — *Provisioned in [`deployment/terraform/apis.tf`](deployment/terraform/apis.tf), [`deployment/terraform/iam.tf`](deployment/terraform/iam.tf) & [`deployment/terraform/cloud_run.tf`](deployment/terraform/cloud_run.tf)*  
-    — *Implemented in [`flights_search_app/app/agent.py`](flights_search_app/app/agent.py), [`conversational_app/app/sub_agents/`](conversational_app/app/sub_agents/) & [`conversational_app/tests/eval/scripts/run_evaluation.py`](conversational_app/tests/eval/scripts/run_evaluation.py)*
+    — *Implemented in [`flights_search_app/app/agent.py`](flights_search_app/app/agent.py), [`conversational_app/app/app_utils/session_manager.py`](conversational_app/app/app_utils/session_manager.py), [`conversational_app/app/sub_agents/`](conversational_app/app/sub_agents/) & [`conversational_app/tests/eval/scripts/run_evaluation.py`](conversational_app/tests/eval/scripts/run_evaluation.py)*
   - **Google Search Grounding:** Connects the Smart Filter agent to live Google Search results whenever a user asks about real-world airline or cabin amenities (such as Wi-Fi quality or legroom).  
     — *Implemented in [`conversational_app/app/sub_agents/filter_smart/agent.py`](conversational_app/app/sub_agents/filter_smart/agent.py)*
   - **Google Artifact Registry:** Stores private versioned container images for all three services in the primary region (plus an independent copy in the secondary backup region when enabled in `prod`) and automatically cleans up older images according to a configurable retention policy.  
@@ -190,6 +190,9 @@ The platform runs as three containerized services on **Google Cloud Run** in a c
 <p align="center">
   <img src="./docs/diagrams/gcp_cloud_architecture.svg" alt="GCP Cloud Architecture" />
 </p>
+<p align="center">
+  <em>Editable source: <a href="./docs/diagrams/gcp_cloud_architecture.drawio"><code>docs/diagrams/gcp_cloud_architecture.drawio</code></a></em>
+</p>
 
 ---
 
@@ -197,11 +200,11 @@ The platform runs as three containerized services on **Google Cloud Run** in a c
 
 ### 1. Infrastructure as Code (IaC)
 
-All cloud APIs, service accounts, permissions, container storage, Cloud Run services, and automated build triggers are defined in version-controlled Terraform files rather than configured manually in the cloud console:
+All cloud APIs, service accounts, permissions, container storage, Cloud Run services, and automated build triggers are defined in modular, version-controlled Terraform files rather than configured manually in the cloud console:
 
-- **1.1 Pillar 1 — Version-Controlled Terraform Setup & Remote State**
-  - **Modular Terraform Configuration:** Separate Terraform files set up all 10 required Google Cloud APIs, the container image registry and cleanup rules, dedicated runtime Service Accounts and permissions, all three Cloud Run services, and GitHub build triggers.  
-    — *Provisioned in [`deployment/terraform/apis.tf`](deployment/terraform/apis.tf), [`deployment/terraform/iam.tf`](deployment/terraform/iam.tf), [`deployment/terraform/registry.tf`](deployment/terraform/registry.tf), [`deployment/terraform/cloud_run.tf`](deployment/terraform/cloud_run.tf), [`deployment/terraform/triggers.tf`](deployment/terraform/triggers.tf), [`deployment/terraform/variables.tf`](deployment/terraform/variables.tf), [`deployment/terraform/outputs.tf`](deployment/terraform/outputs.tf) & [`deployment/terraform/versions.tf`](deployment/terraform/versions.tf)*
+- **1.1 Pillar 1 — Modular Version-Controlled Terraform Setup & Remote State**
+  - **Reusable Child Modules & Zero-Downtime `moved` Blocks:** Root Terraform files delegate Cloud Run service provisioning and Artifact Registry repository setup to reusable child modules ([`deployment/terraform/modules/cloud_run_service/`](deployment/terraform/modules/cloud_run_service/) and [`deployment/terraform/modules/artifact_registry/`](deployment/terraform/modules/artifact_registry/)) with explicit `moved` blocks for zero-downtime state migration. Production security preconditions (`terraform_data.prod_security_guardrails`) block wildcard CORS, public unauthenticated backend access, and `INGRESS_TRAFFIC_ALL` on production backends at plan time.  
+    — *Provisioned in [`deployment/terraform/apis.tf`](deployment/terraform/apis.tf), [`deployment/terraform/iam.tf`](deployment/terraform/iam.tf), [`deployment/terraform/registry.tf`](deployment/terraform/registry.tf), [`deployment/terraform/cloud_run.tf`](deployment/terraform/cloud_run.tf), [`deployment/terraform/modules/`](deployment/terraform/modules/), [`deployment/terraform/triggers.tf`](deployment/terraform/triggers.tf), [`deployment/terraform/variables.tf`](deployment/terraform/variables.tf), [`deployment/terraform/outputs.tf`](deployment/terraform/outputs.tf) & [`deployment/terraform/versions.tf`](deployment/terraform/versions.tf)*
   - **Remote Versioned State Storage:** Terraform saves its infrastructure state in a dedicated, version-tracked Google Cloud Storage bucket per project. Bucket names and environment folders are passed in at startup so the same Terraform files work across any project without hardcoding names.  
     — *Provisioned in [`deployment/bootstrap.sh`](deployment/bootstrap.sh) & [`deployment/terraform/versions.tf`](deployment/terraform/versions.tf)*  
     — *Called in [`.cloudbuild/dev.yaml`](.cloudbuild/dev.yaml), [`.cloudbuild/staging.yaml`](.cloudbuild/staging.yaml) & [`.cloudbuild/prod.yaml`](.cloudbuild/prod.yaml)*
@@ -289,12 +292,14 @@ Response accuracy, agent routing, hallucination prevention, speed, and AI cost a
   - **Automated Quality Gates Before & After Deployment:** Every Cloud Build pipeline and frontend container build automatically runs offline unit tests before shipping code or updating cloud infrastructure. Pull Request checks also verify disaster-recovery scripts, frontend compilation, and Terraform validity, while deployment pipelines verify live service health immediately after release.  
     — *Implemented in [`.cloudbuild/pr_checks.yaml`](.cloudbuild/pr_checks.yaml), [`.cloudbuild/dev.yaml`](.cloudbuild/dev.yaml), [`.cloudbuild/staging.yaml`](.cloudbuild/staging.yaml), [`.cloudbuild/prod.yaml`](.cloudbuild/prod.yaml) & [`frontend/Dockerfile`](frontend/Dockerfile)*
 
-- **3.3 Pillar 3 — Test Coverage Across Services & Sub-Agents**
-  - **Dedicated Tests for Every Service & Specialist Agent:** Both main backends, all five conversational specialist agents, and the web frontend each have their own offline unit tests, sample test data, live integration tests, and end-to-end tests.  
-    — *Implemented in [`flights_search_app/tests/`](flights_search_app/tests/), [`conversational_app/tests/`](conversational_app/tests/) & [`frontend/src/apiClient.test.js`](frontend/src/apiClient.test.js)*
+- **3.3 Pillar 3 — Test Coverage, UI Component Tests & Load Testing**
+  - **Dedicated Tests & `pytest-cov` Gates Across Services & Sub-Agents:** Both main backends, all five conversational specialist agents, and the web frontend each have their own offline unit tests, sample test data, live integration tests, and end-to-end tests. Pull Request checks enforce **`pytest-cov` (`--cov-fail-under=70`)** on both backends and run **Vitest + React Testing Library** UI component tests ([`App.test.jsx`](frontend/src/App.test.jsx), [`ChatWidget.test.jsx`](frontend/src/ChatWidget.test.jsx)) alongside [`apiClient.test.js`](frontend/src/apiClient.test.js).  
+    — *Implemented in [`flights_search_app/tests/`](flights_search_app/tests/), [`conversational_app/tests/`](conversational_app/tests/), [`frontend/src/apiClient.test.js`](frontend/src/apiClient.test.js), [`frontend/src/App.test.jsx`](frontend/src/App.test.jsx) & [`frontend/src/ChatWidget.test.jsx`](frontend/src/ChatWidget.test.jsx)*
+  - **Load & Concurrency Testing (`tests/load/`):** Dedicated **Locust** ([`tests/load/locustfile.py`](tests/load/locustfile.py)) and **k6** ([`tests/load/k6_load_test.js`](tests/load/k6_load_test.js)) suites exercise `/readyz`, flight search, and multi-turn conversational sessions (`session_id` reuse + `DELETE /api/v1/sessions/{session_id}` cleanup) against latency (`p(95) < 15s`) and error-rate (`< 1%`) SLOs.  
+    — *Implemented in [`tests/load/`](tests/load/)*
 
 > **Note on Unimplemented Pillars:**
-> - **High-Traffic Load Testing, Automated Browser UI Tests & Code-Coverage Gates (*Not Implemented — Relevant*):** While the AI evaluation suite measures response speed across the synthetic benchmark, dedicated high-traffic load tests (such as Locust or k6), automated browser click-through tests (such as Playwright or Cypress), and minimum code-coverage percentage gates in CI are not yet set up and remain practical future additions.
+> - **Full Headless Browser E2E Click-Through Tests (*Not Implemented — Relevant*):** While React components are unit-tested with Vitest + React Testing Library and high-traffic load tests are implemented with Locust & k6, full headless browser click-through suites (such as Playwright or Cypress against deployed URLs) remain a practical future addition.
 
 ---
 
@@ -554,8 +559,11 @@ Cloud infrastructure and running services follow a strict least-privilege setup 
     — *Provisioned in [`deployment/terraform/iam.tf`](deployment/terraform/iam.tf)*
   - **Scoped Backend Account:** The Backend service account can only call Vertex AI models and write logs and traces, with zero access to Terraform state storage, Artifact Registry, or project administration.  
     — *Provisioned in [`deployment/terraform/iam.tf`](deployment/terraform/iam.tf)*
-  - **Automatic Cleanup of Default Google Accounts:** During project setup, [`deployment/bootstrap.sh`](deployment/bootstrap.sh) checks project permissions and actively removes extra deployment roles from Google's built-in default accounts.  
+  - **Automatic Cleanup of Default Google Accounts:** During project setup, [`deployment/bootstrap.sh`](deployment/bootstrap.sh) checks project permissions and actively removes extra deployment roles—including overly broad `roles/editor` and `roles/owner` bindings—from Google's built-in default accounts.  
     — *Implemented in [`deployment/bootstrap.sh`](deployment/bootstrap.sh)*
+  - **Hardened Production Ingress, Access & PII-Safe Logging:** Production (`envs/prod.tfvars`) enforces `allow_public_access = false`, `backend_ingress = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"`, regional Vertex AI residency (`gemini_model_location = "europe-west9"`), and explicit `allowed_origins` guarded by `terraform_data.prod_security_guardrails`. Both backend services never log raw user prompts—only PII-safe request metadata via `sanitize_request_metadata()`.  
+    — *Provisioned in [`deployment/terraform/envs/prod.tfvars`](deployment/terraform/envs/prod.tfvars) & [`deployment/terraform/cloud_run.tf`](deployment/terraform/cloud_run.tf)*  
+    — *Implemented in [`conversational_app/app/app_utils/logging.py`](conversational_app/app/app_utils/logging.py) & [`flights_search_app/app/app_utils/logging.py`](flights_search_app/app/app_utils/logging.py)*
   - **Non-Root Container Execution:** Both backend containers drop administrator privileges before starting up and run as a restricted user (`appuser`) for extra security.  
     — *Implemented in [`flights_search_app/Dockerfile`](flights_search_app/Dockerfile) & [`conversational_app/Dockerfile`](conversational_app/Dockerfile)*
 
@@ -638,14 +646,15 @@ The platform is built to absorb temporary Vertex AI glitches, messy AI formattin
   - **Deployment & Post-Release Health-Check Retries:** Setup scripts wait and retry when new cloud permissions take a moment to activate, and the final stage of every deployment pipeline retries live health checks automatically to allow freshly started containers to warm up.  
     — *Implemented in [`deployment/bootstrap.sh`](deployment/bootstrap.sh), [`.cloudbuild/dev.yaml`](.cloudbuild/dev.yaml), [`.cloudbuild/staging.yaml`](.cloudbuild/staging.yaml) & [`.cloudbuild/prod.yaml`](.cloudbuild/prod.yaml)*
 
-- **2.3 Pillar 3 — Timeout Handling**
-  - **Generous Configurable Backend Request Timeouts:** Both backend Cloud Run services configure extended request timeouts in Terraform so multi-step chat turns involving live Google Searches, automatic retries, backup model switching, and JSON repair are never cut off mid-answer.  
-    — *Provisioned in [`deployment/terraform/cloud_run.tf`](deployment/terraform/cloud_run.tf)*
-  - **Clear Time Limits on Tests, Infrastructure Locks & Builds:** End-to-end tests, Terraform state locks, and Cloud Build pipelines all enforce explicit timeout caps so stuck jobs never hang indefinitely.  
-    — *Implemented in [`.cloudbuild/dev.yaml`](.cloudbuild/dev.yaml), [`flights_search_app/tests/e2e/test_flights_search.py`](flights_search_app/tests/e2e/test_flights_search.py) & [`conversational_app/tests/e2e/test_conversational.py`](conversational_app/tests/e2e/test_conversational.py)*
-
-> **Note on Unimplemented Pillars:**
-> - **Automatic Circuit Breakers (*Not Implemented — Relevant*):** While the app uses automatic retries, backup Gemini model switching, automatic regional failover, JSON repair, extended request timeouts, and separate Flight Search and Chat services, a shared circuit breaker (which temporarily pauses calls to a failing upstream service so requests fail immediately instead of waiting through retries) is not yet set up and remains a useful future enhancement.
+- **2.3 Pillar 3 — Timeout Handling, Async Circuit Breakers & Runtime Contract Enforcement**
+  - **Frontend `12s` `AbortController` Timeout (`<= 25s` Regional Failover RTO):** [`frontend/src/apiClient.js`](frontend/src/apiClient.js) enforces a per-attempt `12s` `AbortController` timeout (`DEFAULT_REQUEST_TIMEOUT_MS = 12000`) on `postWithRegionalFailover()`, aborting hung primary requests and retrying cleanly against the warm secondary region with a fresh controller so users recover within `<= 25s`.  
+    — *Implemented in [`frontend/src/apiClient.js`](frontend/src/apiClient.js)*
+  - **Async `CircuitBreaker` (`HTTP 503` + `Retry-After`):** Both backend services wrap primary and fallback Vertex AI calls with an async [`CircuitBreaker`](conversational_app/app/app_utils/circuit_breaker.py) (`CIRCUIT_BREAKER_FAILURE_THRESHOLD`, `CIRCUIT_BREAKER_RECOVERY_SECONDS`). When the primary circuit trips `OPEN`, requests fail fast straight to `fallback_app`; when both circuits are `OPEN`, the API returns `HTTP 503` with a `Retry-After` header.  
+    — *Implemented in [`conversational_app/app/app_utils/circuit_breaker.py`](conversational_app/app/app_utils/circuit_breaker.py) & [`flights_search_app/app/app_utils/circuit_breaker.py`](flights_search_app/app/app_utils/circuit_breaker.py)*
+  - **Runtime Output Contract Enforcement (`contract_validator`):** Before returning any conversational response, [`contract_validator.py`](conversational_app/app/app_utils/contract_validator.py) (`enforce_conversational_contract`) validates and sanitizes flight outputs at runtime so hallucinated flight numbers or mutated prices are blocked before reaching users.  
+    — *Implemented in [`conversational_app/app/app_utils/contract_validator.py`](conversational_app/app/app_utils/contract_validator.py)*
+  - **Configurable Backend Request Timeouts (`60s` in `prod`, `300s` in `dev`/`staging`):** Both backend Cloud Run services configure explicit request timeouts (`backend_timeout`) in Terraform alongside explicit timeout caps on E2E tests, Terraform state locks, and Cloud Build pipelines.  
+    — *Provisioned in [`deployment/terraform/cloud_run.tf`](deployment/terraform/cloud_run.tf) & [`deployment/terraform/envs/`](deployment/terraform/envs/)*
 
 ---
 
@@ -708,44 +717,48 @@ travel_agent/
 │   ├── staging.yaml                    # 5-stage CD pipeline for Staging
 │   └── prod.yaml                       # 5-stage CD pipeline for Prod + cross-region /env-config.js smoke checks
 ├── docs/                               # API, Integration, SDK & Production Operational Documentation
-│   ├── diagrams/                       # Architecture, workflow, sequence & triage diagrams (PNG & SVG)
+│   ├── diagrams/                       # Architecture, workflow, sequence & triage diagrams (.drawio, .svg & .png)
 │   ├── api_documentation.md            # OpenAPI 3.1 endpoint reference, integration guides & JS/Python SDK docs
 │   ├── operational_documentation.md    # Operational Hub: SLOs/SLIs, telemetry/logging, IAM posture & severity matrix
 │   ├── deployment_guide.md             # 5-stage Cloud Build + Terraform CD guide, promotion flow, model rollouts & rollbacks
 │   ├── runbooks.md                     # Standardized production SOPs (RB-01 through RB-09) for outages, DR, quotas & state
 │   ├── onboarding_guide.md             # Progressive engineer/operator onboarding (30m -> Day 1 -> Week 1) & workflow tour
 │   └── troubleshooting_guide.md        # Symptom-driven diagnostic reference across Cloud Run, Vertex AI, CORS & CI/CD
+├── tests/                              # Cross-Service Load & Performance Test Suites
+│   └── load/                           # Locust (locustfile.py), k6 (k6_load_test.js) & load test README
 ├── deployment/                         # Infrastructure as Code (Terraform), Deployment & Resilience Drill Runners
-│   ├── bootstrap.sh                    # Provisions multi-region GCS state bucket, travel-agent-cicd SA & cleans default SAs
+│   ├── bootstrap.sh                    # Provisions multi-region GCS state bucket, travel-agent-cicd SA & strips default SA roles
 │   ├── deploy.sh                       # Unified runner for PR checks, dev/staging/prod deployments & regional DR overrides
 │   ├── validate_dr.sh                  # Multi-region Cloud Run DR probe, /env-config.js check & failover speed drill
 │   ├── verify_backups.sh               # Safe GCS Terraform state restore drill & Artifact Registry rollback check
-│   └── terraform/                      # Single declarative Terraform stack across dev, staging & prod
+│   └── terraform/                      # Modular declarative Terraform stack across dev, staging & prod
+│       ├── modules/                    # Reusable child modules (cloud_run_service/, artifact_registry/)
 │       ├── apis.tf                     # Required GCP service APIs (Cloud Run, Vertex AI, Artifact Registry, IAM, etc.)
 │       ├── iam.tf                      # 3-SA separation (agent_runtime, frontend_runtime, cicd_runner)
 │       ├── registry.tf                 # Primary & secondary regional Artifact Registry Docker repos + retention cleanup
-│       ├── cloud_run.tf                # Cloud Run v2 primary/secondary services, /readyz & /healthz probes & URL wiring
+│       ├── cloud_run.tf                # Cloud Run v2 primary/secondary services, prod security guardrails & moved blocks
 │       ├── triggers.tf                 # Automated Cloud Build GitHub triggers (PR, main -> staging, v* -> prod)
-│       ├── variables.tf                # Parameterized primary/secondary region, primary/fallback models, scaling & CORS inputs
+│       ├── variables.tf                # Parameterized regions, models, session backend, ingress, scaling & CORS inputs
 │       ├── outputs.tf                  # Deployed primary & secondary Cloud Run service URLs & Service Account emails
 │       ├── versions.tf                 # Terraform & provider constraints + remote GCS state backend
 │       └── envs/                       # Environment-specific variable files (dev.tfvars, staging.tfvars, prod.tfvars)
 ├── flights_search_app/                 # Standalone Flights Search ADK Service (Local :8000 / Cloud Run :8080)
 │   ├── app/
 │   │   ├── agent.py                    # Primary & fallback flights_search ADK Agents & App containers
-│   │   ├── config.py                   # Externalized primary/fallback models, location, host/port, base URL, CORS & plugin config
+│   │   ├── config.py                   # Externalized primary/fallback models, circuit breaker, location, port & CORS config
 │   │   ├── export_openapi.py           # Deterministic OpenAPI 3.1 contract snapshot exporter (openapi.json)
-│   │   ├── main.py                     # FastAPI server (/api/v1 + legacy routes), /healthz & /readyz probes, CORS & failover
+│   │   ├── main.py                     # FastAPI server (/api/v1 + legacy routes), circuit breaker, /healthz & /readyz probes
 │   │   ├── prompt.py                   # Flight simulation system instructions & realism rules
 │   │   ├── schema.py                   # Validated request & response envelopes, Tolerant Reader config & boundary rules
 │   │   └── app_utils/
+│   │       ├── circuit_breaker.py      # Async CircuitBreaker (503 + Retry-After when open)
 │   │       ├── health.py               # Standardized /healthz liveness & /readyz deep readiness payload builders
-│   │       ├── logging.py              # Structured logging & table formatting helpers
-│   │       ├── telemetry_plugin.py     # ADK ExecutionTelemetryPlugin (latency & token telemetry)
+│   │       ├── logging.py              # PII-safe sanitize_request_metadata & structured table formatting helpers
+│   │       ├── telemetry_plugin.py     # ADK ExecutionTelemetryPlugin (full parity with conversational_app)
 │   │       └── versioning.py           # X-API-Version & RFC 8594 Deprecation/Link header middleware
 │   ├── tests/
 │   │   ├── fixtures/                   # Sample search payloads (flights_search.json)
-│   │   ├── unit/                       # Offline health, API contract/versioning, failover, fault-injection & boundary tests (5 modules)
+│   │   ├── unit/                       # Offline health, contract, runtime safety, failover, fault-injection & boundary tests
 │   │   ├── integration/                # In-process TestClient tests with live Vertex AI Gemini inference
 │   │   └── e2e/                        # Live HTTP client tests (configurable via FLIGHTS_SEARCH_BASE_URL)
 │   ├── openapi.json                    # Committed OpenAPI 3.1 contract snapshot verified automatically in CI
@@ -755,13 +768,16 @@ travel_agent/
 ├── conversational_app/                 # Conversational Multi-Agent Workflow Service (Local :8001–8006 / Cloud Run :8080)
 │   ├── app/
 │   │   ├── agent.py                    # Primary & fallback ADK v2 Workflow graphs, self-healing routing steps & App containers
-│   │   ├── config.py                   # Externalized global & per-sub-agent primary/fallback models, ports, URLs & CORS
+│   │   ├── config.py                   # Externalized models, session backend, circuit breaker, ports, URLs & CORS
 │   │   ├── export_openapi.py           # Deterministic OpenAPI 3.1 contract snapshot exporter (openapi.json)
-│   │   ├── main.py                     # FastAPI gateway (/api/v1 + legacy routes, /healthz, /readyz) & ADK Runner failover
+│   │   ├── main.py                     # FastAPI gateway (/api/v1 + legacy routes, /sessions, circuit breaker & contract guard)
 │   │   ├── schema.py                   # Canonical Flight/FlightParams, workflow state, response envelopes & boundary rules
 │   │   ├── app_utils/
+│   │   │   ├── circuit_breaker.py      # Async CircuitBreaker (fast-fail to fallback; 503 + Retry-After when both open)
+│   │   │   ├── contract_validator.py   # Runtime output contract enforcement (blocks hallucinated/mutated flights)
 │   │   │   ├── health.py               # Standardized /healthz liveness & /readyz deep readiness payload builders
-│   │   │   ├── logging.py              # Structured logging & table formatting helpers
+│   │   │   ├── logging.py              # PII-safe sanitize_request_metadata & structured table formatting helpers
+│   │   │   ├── session_manager.py      # VertexAiSessionManager (prod) & BoundedInMemorySessionManager (local/unit)
 │   │   │   ├── telemetry_plugin.py     # ADK ExecutionTelemetryPlugin (raw latency, in/cached/out/thoughts token & grounding telemetry)
 │   │   │   └── versioning.py           # X-API-Version & RFC 8594 Deprecation/Link header middleware
 │   │   └── sub_agents/                 # 5 Self-Contained Specialist Sub-Agents (each with agent.py, main.py, prompt.py, schema.py)
@@ -772,7 +788,7 @@ travel_agent/
 │   │       └── json_parser/            # Self-healing JSON structure repair specialist (:8006)
 │   ├── tests/
 │   │   ├── fixtures/                   # Functional payloads + 10-case red-team safety suite (red_team.json)
-│   │   ├── unit/                       # Offline health, API contract/versioning, cost/caching math, prompt-size guardrails, failover, fault-injection & red-team tests (12 modules)
+│   │   ├── unit/                       # Offline health, contract, session, runtime safety, cost/caching, prompt guardrails & red-team tests
 │   │   ├── integration/                # Live Gemini integration + red-team prompt-safety tests (test_red_team.py)
 │   │   ├── e2e/                        # Live HTTP client tests against :8001–:8006 or Cloud Run (6 test modules)
 │   │   └── eval/                       # 10-Metric GEAP AI Quality, Flight/Price Protection, Latency & Standard PayGo Cost Evaluation Suite
@@ -783,14 +799,17 @@ travel_agent/
 │   │       └── scripts/                # generate_scenarios.py, run_evaluation.py, run_loss_analysis.py
 │   ├── openapi.json                    # Committed OpenAPI 3.1 contract snapshot verified automatically in CI
 │   ├── Dockerfile                      # Hardened non-root (appuser) Python container image
-│   ├── .env.example                    # Template environment, per-agent model & endpoint configuration
+│   ├── .env.example                    # Template environment, session backend, circuit breaker & per-agent model config
 │   └── requirements.txt                # Pinned Python runtime dependencies
 └── frontend/                           # React + Vite SPA & Nginx Cloud Run Container (Local :5173 / Cloud Run :8080)
     ├── src/
     │   ├── App.jsx                     # Flight search form, manual filter controls & paginated itinerary cards
-    │   ├── ChatWidget.jsx              # Conversational AI widget & multi-currency UI filter synchronization
-    │   ├── apiClient.js                # /api/v1 prefix, runtime URL resolver, cross-region failover & price helper
-    │   ├── apiClient.test.js           # Offline unit, /api/v1 path & regional-failover tests for apiClient.js
+    │   ├── App.test.jsx                # Vitest + React Testing Library UI component tests for App.jsx
+    │   ├── ChatWidget.jsx              # Conversational AI widget, multi-turn session_id & multi-currency UI sync
+    │   ├── ChatWidget.test.jsx         # Vitest + React Testing Library UI component tests for ChatWidget.jsx
+    │   ├── apiClient.js                # /api/v1 prefix, runtime URL resolver, 12s AbortController timeout & regional failover
+    │   ├── apiClient.test.js           # Offline unit, /api/v1 path, timeout & regional-failover tests for apiClient.js
+    │   ├── testSetup.js                # Vitest + jest-dom setup
     │   ├── index.css                   # Application & ChatWidget styling
     │   └── main.jsx                    # React root entrypoint
     ├── index.html                      # Loads runtime /env-config.js before mounting React bundle

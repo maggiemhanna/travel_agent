@@ -71,8 +71,8 @@ Complete every item before promoting to `staging` or `prod`:
   (cd frontend && npm test)
   ```
 - [ ] **OpenAPI 3.1 Snapshots Regenerated (if schemas changed):** If any Pydantic model in `schema.py` changed, run `python3 -m app.export_openapi` in both backend apps (see [`RB-08`](runbooks.md#rb-08-intentional-api-schema-change--openapi-31-snapshot-regeneration)).
-- [ ] **AI Quality Gate Verified (if prompts, routing, or models changed):** Run `python3 -m tests.eval.scripts.run_evaluation` in `conversational_app/` and confirm all 7 GEAP metrics pass (`schema_and_contract_valid >= 0.95`, rubric/judge metrics `>= 0.80`, `latency_seconds <= 15.0s`).
-- [ ] **Target `.tfvars` Reviewed:** Confirm scaling, CORS `allowed_origins`, and Gemini model IDs in [`deployment/terraform/envs/`](../deployment/terraform/envs/).
+- [ ] **AI Quality Gate Verified (if prompts, routing, or models changed):** Run `python3 -m tests.eval.scripts.run_evaluation` in `conversational_app/` and confirm all 10 GEAP metrics pass (`schema_and_contract_valid >= 0.95`, rubric/judge metrics `>= 0.80`, `latency_seconds <= 15.0s`, and cost/token budgets within `eval_config.json`).
+- [ ] **Target `.tfvars` Reviewed:** Confirm scaling, `session_backend`, `backend_ingress`, `allow_public_access`, CORS `allowed_origins`, and Gemini model IDs in [`deployment/terraform/envs/`](../deployment/terraform/envs/).
 
 ---
 
@@ -93,7 +93,7 @@ Before Terraform can run inside Cloud Build on a new GCP project, bootstrap APIs
 2. **Creates Versioned Multi-Region State Bucket:** Provisions `gs://<PROJECT_ID>-tfstate` in `EU` with `--uniform-bucket-level-access` and `--versioning` enabled.
 3. **Creates Dedicated CI/CD Service Account:** Provisions `travel-agent-cicd@<PROJECT_ID>.iam.gserviceaccount.com`.
 4. **Grants Least-Privilege CI/CD Roles:** Binds the 9 required deployment roles strictly to `travel-agent-cicd` (with 3-attempt retry logic).
-5. **Hardens Default Google SAs:** Actively strips any of those 9 CI/CD admin roles from `<PROJECT_NUMBER>@cloudbuild.gserviceaccount.com` and `<PROJECT_NUMBER>-compute@developer.gserviceaccount.com`, waiting `15s` if IAM policy bindings changed so permissions propagate cleanly.
+5. **Hardens Default Google SAs:** Actively strips any of those 9 CI/CD admin roles from `<PROJECT_NUMBER>@cloudbuild.gserviceaccount.com` and `<PROJECT_NUMBER>-compute@developer.gserviceaccount.com`—and explicitly strips overly broad `roles/editor` and `roles/owner` bindings from the default Compute Engine SA—waiting `15s` if IAM policy bindings changed so permissions propagate cleanly.
 
 ---
 
@@ -122,10 +122,10 @@ Before merging to `main` (or at any time during development), trigger the remote
 ```
 
 This validates:
-1. Backend unit & contract tests (`flights_search_app` + `conversational_app`)
+1. Backend unit, contract & coverage tests (`flights_search_app` + `conversational_app` with `pytest-cov`, `--cov-fail-under=70`)
 2. Resilience script self-tests (`validate_dr.sh --local-self-test` + `verify_backups.sh --local-self-test`)
-3. Frontend `npm ci`, `npm test`, and `npm run build`
-4. `terraform fmt -check -recursive`, `terraform init -backend=false`, and `terraform validate`
+3. Frontend `npm test` (`node --test src/apiClient.test.js` + Vitest React UI component tests `App.test.jsx` / `ChatWidget.test.jsx`) and `npm run build`
+4. `terraform fmt -check -recursive`, `terraform init -backend=false`, and `terraform validate` (including child modules `modules/cloud_run_service/` and `modules/artifact_registry/`)
 
 ### 6.2 Deploying to `dev`
 
@@ -186,15 +186,22 @@ git checkout v1.2.0
 
 All runtime settings are externalized—**zero Python or JavaScript code edits** are needed to upgrade Gemini models, adjust scaling bounds, or restrict CORS origins.
 
-### Upgrading Primary or Backup Gemini Models
-1. Edit [`deployment/terraform/envs/<env>.tfvars`](../deployment/terraform/envs/):
+### Upgrading Primary or Backup Gemini Models & Session Backend
+1. Edit [`deployment/terraform/envs/<env>.tfvars`](../deployment/terraform/envs/) (production example from `prod.tfvars`):
    ```hcl
-   flights_search_model  = "gemini-3.5-flash-lite"
-   conversational_model  = "gemini-3.5-flash-lite"
-   fallback_gemini_model = "gemini-3.6-flash"
-   gemini_model_location = "global"
+   flights_search_model    = "gemini-3.8-flash"   # Baseline benchmark: gemini-3.5-flash-lite
+   conversational_model    = "gemini-3.8-flash"
+   fallback_gemini_model   = "gemini-3.6-flash"
+   gemini_model_location   = "europe-west9"       # Regional data residency in prod; "global" in dev/staging
+   backend_timeout         = "60s"
+   backend_ingress         = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+   allow_public_access     = false
+   allowed_origins         = "https://travel-agent.example.com"
+   session_backend         = "vertex"             # Durable VertexAiSessionService in prod; "in_memory" locally
+   vertex_agent_engine_id  = "<AGENT_ENGINE_ID>"
+   vertex_session_location = "europe-west9"
    ```
-2. Run the 50-scenario GEAP evaluation (`python3 -m tests.eval.scripts.run_evaluation` in `conversational_app/`), commit, and promote through `staging` → `prod`.
+2. Run the 50-scenario 10-metric GEAP evaluation (`python3 -m tests.eval.scripts.run_evaluation` in `conversational_app/`), commit, and promote through `staging` → `prod`.
 
 ### Environment Variable Precedence Reference (`config.py`)
 
@@ -205,8 +212,8 @@ All runtime settings are externalized—**zero Python or JavaScript code edits**
 
 | Service Scope | Primary Model Env Var(s) (Priority Order) | Backup Model Env Var(s) (Priority Order) | Default Primary / Backup |
 | :--- | :--- | :--- | :--- |
-| **Flights Search** (`flights-search-app`) | `FLIGHTS_SEARCH_MODEL` → `GEMINI_MODEL` | `FLIGHTS_SEARCH_FALLBACK_MODEL` → `FALLBACK_GEMINI_MODEL` | `gemini-3.5-flash-lite` / `gemini-3.6-flash` |
-| **Conversational Global** (`conversational-app`) | `CONVERSATIONAL_MODEL` → `GEMINI_MODEL` | `FALLBACK_GEMINI_MODEL` | `gemini-3.5-flash-lite` / `gemini-3.6-flash` |
+| **Flights Search** (`flights-search-app`) | `FLIGHTS_SEARCH_MODEL` → `GEMINI_MODEL` | `FLIGHTS_SEARCH_FALLBACK_MODEL` → `FALLBACK_GEMINI_MODEL` | `gemini-3.8-flash` / `gemini-3.6-flash` *(baseline: `gemini-3.5-flash-lite`)* |
+| **Conversational Global** (`conversational-app`) | `CONVERSATIONAL_MODEL` → `GEMINI_MODEL` | `FALLBACK_GEMINI_MODEL` | `gemini-3.8-flash` / `gemini-3.6-flash` *(baseline: `gemini-3.5-flash-lite`)* |
 | **Per-Sub-Agent Overrides** (`conversational-app`) | `ENGAGE_MODEL`, `FILTER_MODEL`, `FILTER_SMART_MODEL`, `INSPIRATION_MODEL`, `JSON_PARSER_MODEL` | `ENGAGE_FALLBACK_MODEL`, `FILTER_FALLBACK_MODEL`, `FILTER_SMART_FALLBACK_MODEL`, `INSPIRATION_FALLBACK_MODEL`, `JSON_PARSER_FALLBACK_MODEL` | Inherits Conversational Global |
 
 ---
@@ -279,10 +286,10 @@ REGION="europe-west4" SECONDARY_REGION="" ./deployment/deploy.sh prod
    [`.gcloudignore`](../.gcloudignore) excludes `.git/` to keep source uploads small and fast, leaving Cloud Build's built-in `$SHORT_SHA` empty on manual CLI builds. `deploy.sh` resolves `IMAGE_TAG=$(git rev-parse --short HEAD)` locally before submitting.
 2. **Always Pass `-backend-config="prefix=travel-agent/<env>"` on Manual `terraform init`:**
    [`versions.tf`](../deployment/terraform/versions.tf) defaults `prefix = "travel-agent/state"`, whereas Cloud Build pipelines use `travel-agent/dev`, `travel-agent/staging`, and `travel-agent/prod`. Omitting `prefix` during manual inspection points Terraform at a separate state path and triggers `409 AlreadyExists` errors.
-3. **Production `deletion_protection = true`:**
-   [`cloud_run.tf`](../deployment/terraform/cloud_run.tf) enables `deletion_protection` when `environment == "prod"`. Retiring or renaming a `prod` service requires setting `deletion_protection = false` in a first PR before removing the resource.
-4. **Tightening `allowed_origins` After First Production Deploy:**
-   [`envs/prod.tfvars`](../deployment/terraform/envs/prod.tfvars) starts with `allowed_origins = "*"` because Cloud Run `.run.app` hashes are assigned on creation. Once `frontend_url` and `frontend_secondary_url` exist (or a custom domain is attached), set `allowed_origins` to both exact `https://` origins (comma-separated, no trailing slashes) and re-run `./deployment/deploy.sh prod`.
+3. **Production `deletion_protection = true` & Modular Terraform `moved` Blocks:**
+   [`cloud_run.tf`](../deployment/terraform/cloud_run.tf) and [`registry.tf`](../deployment/terraform/registry.tf) instantiate reusable child modules ([`modules/cloud_run_service/`](../deployment/terraform/modules/cloud_run_service/) and [`modules/artifact_registry/`](../deployment/terraform/modules/artifact_registry/)) with explicit `moved` blocks for zero-downtime state migration. `deletion_protection = true` is enforced automatically when `environment == "prod"`. Retiring or renaming a `prod` service requires setting `deletion_protection = false` in a first PR before removing the resource.
+4. **Hardened Production Security Guardrails (`terraform_data.prod_security_guardrails`):**
+   [`envs/prod.tfvars`](../deployment/terraform/envs/prod.tfvars) enforces `allow_public_access = false`, `backend_ingress = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"`, regional `gemini_model_location = "europe-west9"`, `session_backend = "vertex"`, and explicit `allowed_origins` (no wildcard `*`). Terraform preconditions in `terraform_data.prod_security_guardrails` fail `terraform plan`/`apply` immediately if anyone attempts to enable wildcard CORS, public unauthenticated backend access, or `INGRESS_TRAFFIC_ALL` on production backends.
 
 ---
 

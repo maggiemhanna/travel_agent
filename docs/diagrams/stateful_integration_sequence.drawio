@@ -1,0 +1,64 @@
+<mxfile host="app.diagrams.net" modified="2026-12-01T18:55:00.000Z" agent="Jetski" version="24.7.17">
+  <diagram id="stateful-integration-seq" name="Stateful Integration Sequence">
+    <mxGraphModel dx="1100" dy="650" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1020" pageHeight="565" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="title" value="Stateful Multi-Service Integration Sequence (Durable Vertex AI Session Pattern)" style="text;html=1;align=center;verticalAlign=middle;fontStyle=1;fontSize=15;fontColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="110" y="10" width="800" height="30" as="geometry" />
+        </mxCell>
+        <mxCell id="browser" value="&lt;b&gt;Browser / React SPA&lt;/b&gt;&lt;br&gt;12s Timeout + Regional Failover" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f172a;fontColor=#ffffff;strokeColor=#0f172a;" vertex="1" parent="1">
+          <mxGeometry x="35" y="50" width="200" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="flights" value="&lt;b&gt;flights-search-app&lt;/b&gt;&lt;br&gt;CircuitBreaker + :8000 / :8080" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#1d4ed8;fontColor=#ffffff;strokeColor=#1d4ed8;" vertex="1" parent="1">
+          <mxGeometry x="285" y="50" width="195" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="conv" value="&lt;b&gt;conversational-app&lt;/b&gt;&lt;br&gt;5-Agent Graph + Contract Guard" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#0f766e;fontColor=#ffffff;strokeColor=#0f766e;" vertex="1" parent="1">
+          <mxGeometry x="530" y="50" width="210" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="vertex" value="&lt;b&gt;Vertex AI Sessions&lt;/b&gt;&lt;br&gt;VertexAiSessionService (prod)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#6d28d9;fontColor=#ffffff;strokeColor=#6d28d9;" vertex="1" parent="1">
+          <mxGeometry x="785" y="50" width="205" height="48" as="geometry" />
+        </mxCell>
+        <mxCell id="step1" value="1. POST /api/v1/run-flights-search" style="endArrow=classic;html=1;strokeColor=#2563eb;strokeWidth=2;fontColor=#1e40af;fontStyle=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="135" y="126" as="sourcePoint" />
+            <mxPoint x="382" y="126" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="step1-ret" value="200 OK — results: [{ flights: Flight[15] }]" style="endArrow=classic;dashed=1;html=1;strokeColor=#059669;strokeWidth=2;fontColor=#065f46;fontStyle=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="382" y="156" as="sourcePoint" />
+            <mxPoint x="135" y="156" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="step2" value="2. POST /api/v1/run-conversational (session_id?, user_message, flights_input, searchParams)" style="endArrow=classic;html=1;strokeColor=#2563eb;strokeWidth=2;fontColor=#1e40af;fontStyle=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="135" y="196" as="sourcePoint" />
+            <mxPoint x="635" y="196" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="step2b" value="prepare_turn() / append_turn() (TTL)" style="endArrow=classic;html=1;strokeColor=#0d9488;strokeWidth=2;fontColor=#0f766e;fontStyle=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="635" y="226" as="sourcePoint" />
+            <mxPoint x="887" y="226" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="step2b-ret" value="Durable session.id + history snapshot" style="endArrow=classic;dashed=1;html=1;strokeColor=#059669;strokeWidth=2;fontColor=#065f46;fontStyle=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="887" y="252" as="sourcePoint" />
+            <mxPoint x="635" y="252" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="step2-ret" value="200 OK — session_id + contract-validated results (or 503 + Retry-After if circuits OPEN)" style="endArrow=classic;dashed=1;html=1;strokeColor=#059669;strokeWidth=2;fontColor=#065f46;fontStyle=1;" edge="1" parent="1">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="635" y="286" as="sourcePoint" />
+            <mxPoint x="135" y="286" as="targetPoint" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="alt-box" value="&lt;b&gt;alt [results.agent_decision]&lt;/b&gt;&lt;br&gt;&lt;br&gt;• continue: Persist returned session_id &amp; append agent_response&lt;br&gt;• filter: Filter flights[] locally using filter_type &amp; filter_value; sync UI controls&lt;br&gt;• filter_smart: Replace flights[] with Google Search-grounded, contract-enforced flights_output&lt;br&gt;• inspiration: Merge flights_search_output into searchParams &amp; trigger POST /api/v1/run-flights-search&lt;br&gt;• Optional cleanup: DELETE /api/v1/sessions/{session_id}" style="rounded=1;whiteSpace=wrap;html=1;align=left;verticalAlign=top;spacing=10;fillColor=#ffffff;strokeColor=#94a3b8;fontColor=#334155;" vertex="1" parent="1">
+          <mxGeometry x="30" y="310" width="960" height="220" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

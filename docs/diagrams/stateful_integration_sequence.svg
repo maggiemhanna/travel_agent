@@ -1,0 +1,151 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 565" width="1020" height="565" role="img" aria-label="Stateful Multi-Service Client Integration Sequence">
+  <defs>
+    <marker id="seq-solid" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563eb"/>
+    </marker>
+    <marker id="seq-return" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#059669"/>
+    </marker>
+    <marker id="seq-purple" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#7c3aed"/>
+    </marker>
+    <marker id="seq-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#0d9488"/>
+    </marker>
+  </defs>
+
+  <!-- Outer Card -->
+  <rect x="2" y="2" width="1016" height="561" rx="14" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+
+  <!-- Title -->
+  <text x="510" y="30" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="15.5" font-weight="700" fill="#0f172a">
+    Stateful Multi-Service Integration Sequence (Durable Vertex AI Session Pattern)
+  </text>
+
+  <!-- Participant Headers -->
+  <rect x="35" y="48" width="200" height="48" rx="8" fill="#0f172a"/>
+  <text x="135" y="70" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">
+    Browser / React SPA
+  </text>
+  <text x="135" y="86" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" fill="#cbd5e1">
+    12s Timeout + Regional Failover
+  </text>
+
+  <rect x="285" y="48" width="195" height="48" rx="8" fill="#1d4ed8"/>
+  <text x="382" y="70" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">
+    flights-search-app
+  </text>
+  <text x="382" y="86" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" fill="#dbeafe">
+    CircuitBreaker + :8000 / :8080
+  </text>
+
+  <rect x="530" y="48" width="210" height="48" rx="8" fill="#0f766e"/>
+  <text x="635" y="70" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">
+    conversational-app
+  </text>
+  <text x="635" y="86" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" fill="#ccfbf1">
+    5-Agent Graph + Contract Guard
+  </text>
+
+  <rect x="785" y="48" width="205" height="48" rx="8" fill="#6d28d9"/>
+  <text x="887" y="70" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#ffffff">
+    Vertex AI Sessions
+  </text>
+  <text x="887" y="86" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" fill="#ede9fe">
+    VertexAiSessionService (prod)
+  </text>
+
+  <!-- Lifelines -->
+  <line x1="135" y1="96" x2="135" y2="545" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <line x1="382" y1="96" x2="382" y2="545" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <line x1="635" y1="96" x2="635" y2="545" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="5 4"/>
+  <line x1="887" y1="96" x2="887" y2="545" stroke="#94a3b8" stroke-width="1.6" stroke-dasharray="5 4"/>
+
+  <!-- Step 1: Initial Flight Search -->
+  <line x1="135" y1="126" x2="376" y2="126" stroke="#2563eb" stroke-width="2" marker-end="url(#seq-solid)"/>
+  <text x="258" y="119" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#1e40af">
+    1. POST /api/v1/run-flights-search
+  </text>
+
+  <line x1="382" y1="156" x2="141" y2="156" stroke="#059669" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#seq-return)"/>
+  <text x="258" y="149" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#065f46">
+    200 OK — results: [{ flights: Flight[15] }]
+  </text>
+
+  <!-- Step 2: Conversational Turn -->
+  <line x1="135" y1="196" x2="629" y2="196" stroke="#2563eb" stroke-width="2" marker-end="url(#seq-solid)"/>
+  <text x="385" y="188" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#1e40af">
+    2. POST /api/v1/run-conversational (session_id?, user_message, flights_input, searchParams)
+  </text>
+
+  <!-- Step 2b: Load/Create Durable Session -->
+  <line x1="635" y1="226" x2="881" y2="226" stroke="#0d9488" stroke-width="2" marker-end="url(#seq-teal)"/>
+  <text x="760" y="218" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.8" font-weight="600" fill="#0f766e">
+    prepare_turn() / append_turn() (TTL)
+  </text>
+
+  <line x1="887" y1="252" x2="641" y2="252" stroke="#059669" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#seq-return)"/>
+  <text x="760" y="245" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.8" font-weight="600" fill="#065f46">
+    Durable session.id + history snapshot
+  </text>
+
+  <!-- Step 2c: Response to Browser -->
+  <line x1="635" y1="286" x2="141" y2="286" stroke="#059669" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#seq-return)"/>
+  <text x="385" y="278" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="600" fill="#065f46">
+    200 OK — session_id + contract-validated results (or 503 + Retry-After if circuits OPEN)
+  </text>
+
+  <!-- Decision Handling Frame -->
+  <rect x="30" y="306" width="960" height="232" rx="10" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+  <rect x="30" y="306" width="240" height="24" rx="6" fill="#334155"/>
+  <text x="150" y="322" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#ffffff">
+    alt [results.agent_decision]
+  </text>
+
+  <!-- Case 1: continue -->
+  <text x="48" y="348" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#059669">
+    • "continue":
+  </text>
+  <text x="175" y="348" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.2" fill="#334155">
+    Persist returned session_id &amp; append agent_response; keep flights[] &amp; searchParams unchanged.
+  </text>
+  <line x1="42" y1="360" x2="978" y2="360" stroke="#e2e8f0" stroke-width="1.2"/>
+
+  <!-- Case 2: filter -->
+  <text x="48" y="382" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#1d4ed8">
+    • "filter":
+  </text>
+  <text x="175" y="382" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.2" fill="#334155">
+    Filter flights[] locally using filter_type &amp; filter_value; sync top-bar controls; append agent_response.
+  </text>
+  <line x1="42" y1="394" x2="978" y2="394" stroke="#e2e8f0" stroke-width="1.2"/>
+
+  <!-- Case 3: filter_smart -->
+  <text x="48" y="416" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#0f766e">
+    • "filter_smart":
+  </text>
+  <text x="175" y="416" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.2" fill="#334155">
+    Replace flights[] with Google Search-grounded, contract-enforced flights_output; append agent_response.
+  </text>
+  <line x1="42" y1="428" x2="978" y2="428" stroke="#e2e8f0" stroke-width="1.2"/>
+
+  <!-- Case 4: inspiration -->
+  <text x="48" y="450" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.2" font-weight="700" fill="#6d28d9">
+    • "inspiration":
+  </text>
+  <text x="175" y="450" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.2" fill="#334155">
+    Merge flights_search_output into searchParams, append agent_response, and trigger fresh search:
+  </text>
+
+  <!-- Step 3: Auto Re-Search -->
+  <line x1="135" y1="484" x2="376" y2="484" stroke="#7c3aed" stroke-width="2" marker-end="url(#seq-purple)"/>
+  <text x="258" y="474" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.8" font-weight="600" fill="#5b21b6">
+    3. POST /api/v1/run-flights-search (updated params)
+  </text>
+
+  <!-- Step 4: Optional Session Cleanup -->
+  <line x1="135" y1="520" x2="629" y2="520" stroke="#475569" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#seq-solid)"/>
+  <text x="385" y="512" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" font-weight="600" fill="#475569">
+    4. (Optional cleanup) DELETE /api/v1/sessions/{session_id} → deletes Vertex AI / local session
+  </text>
+</svg>

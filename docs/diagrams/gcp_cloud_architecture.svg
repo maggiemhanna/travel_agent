@@ -299,7 +299,7 @@
     End-User Web Browser — React 18 + Vite SPA (App.jsx &amp; ChatWidget.jsx)
   </text>
   <text x="1064" y="201" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11.2" fill="#334155">
-    Stateless Request Payloads (flights_input + conversational_history) • Loads Runtime /env-config.js (no-store) • Zero User DB
+    Multi-Turn session_id (Vertex AI Sessions in prod) • Loads Runtime /env-config.js (no-store) • 12s AbortController Timeout
   </text>
   <text x="1064" y="221" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="11" font-weight="700" fill="#1d4ed8">
     Direct HTTPS via postWithRegionalFailover() (apiClient.js) • Configurable CORS Origins • 4xx Fails Fast (No Double-Send)
@@ -387,13 +387,13 @@
   </text>
 
   <text x="618" y="660" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" fill="#334155">
-    Isolated InMemorySessionService
+    CircuitBreaker (503) • PII-safe logs
   </text>
   <text x="618" y="677" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" fill="#334155">
-    ExecutionTelemetryPlugin active
+    ExecutionTelemetryPlugin parity
   </text>
   <text x="618" y="694" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" fill="#475569">
-    2 vCPU / 2 GiB • timeout=300s
+    2 vCPU / 2 GiB • timeout=60s (prod)
   </text>
   <text x="618" y="711" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" fill="#64748b">
     Non-root appuser • /readyz &amp; /healthz
@@ -486,8 +486,8 @@
     5. json_parser (Repair)
   </text>
 
-  <text x="965" y="701" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.6" fill="#475569">
-    InMemorySessionService • ExecutionTelemetryPlugin • 2 vCPU / 2 GiB • 300s
+  <text x="965" y="701" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.4" fill="#475569">
+    VertexAiSessionService • CircuitBreaker • Contract Guard • 60s (prod)
   </text>
 
   <text x="965" y="736" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" fill="#64748b">
@@ -602,16 +602,16 @@
   <!-- Card AI-1: Vertex AI Gemini -->
   <rect x="494" y="862" width="416" height="98" rx="10" fill="#ffffff" stroke="#a78bfa" stroke-width="1.6" filter="url(#card-shadow)"/>
   <text x="702" y="883" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12.5" font-weight="700" fill="#4c1d95">
-    Google Cloud Vertex AI (global endpoint)
+    Google Cloud Vertex AI (europe-west9 in prod)
   </text>
   <text x="702" y="902" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" font-weight="700" fill="#0f172a">
-    Primary: gemini-3.5-flash-lite (per-sub-agent overridable)
+    Primary: gemini-3.8-flash (baseline: gemini-3.5-flash-lite)
   </text>
   <text x="702" y="920" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.6" font-weight="700" fill="#2563eb">
-    Auto-Failover: gemini-3.6-flash after 5x retries (408/429/5xx)
+    Auto-Failover: gemini-3.6-flash + CircuitBreaker (503 Retry-After)
   </text>
   <text x="702" y="938" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.2" fill="#475569">
-    Keyless ADC (roles/aiplatform.user) • Shared global capacity
+    VertexAiSessionService (durable state) • Keyless ADC
   </text>
   <text x="702" y="953" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="9.5" fill="#64748b">
     aiplatform.googleapis.com
@@ -641,7 +641,7 @@
     GEAP AI Evaluation &amp; Loss Flywheel
   </text>
   <text x="1471" y="902" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.4" fill="#334155">
-    50 synthetic travel scenarios × 7 quality metrics
+    50 synthetic travel scenarios × 10 quality &amp; cost metrics
   </text>
   <text x="1471" y="920" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.4" font-weight="600" fill="#059669">
     Flight/price immutability (&gt;=0.95) &amp; latency (&lt;=15s)
