@@ -171,7 +171,7 @@ echo "==========================================================================
 echo "1️⃣  Checking GCS Object Versioning on gs://${TF_STATE_BUCKET}..."
 VERSIONING_ENABLED="$(gcloud storage buckets describe "gs://${TF_STATE_BUCKET}" \
   --project="${PROJECT_ID}" \
-  --format="value(versioning.enabled)")"
+  --format="value(versioning_enabled)")"
 if [[ "${VERSIONING_ENABLED}" != "True" && "${VERSIONING_ENABLED}" != "true" ]]; then
   echo "❌ Object versioning is NOT enabled on gs://${TF_STATE_BUCKET}!" >&2
   exit 1
