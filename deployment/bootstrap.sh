@@ -83,6 +83,7 @@ bootstrap_project() {
     "roles/iam.serviceAccountUser"
     "roles/run.admin"
     "roles/artifactregistry.admin"
+    "roles/aiplatform.user"
     "roles/cloudbuild.builds.editor"
     "roles/storage.admin"
     "roles/logging.logWriter"

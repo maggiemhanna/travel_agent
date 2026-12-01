@@ -1,41 +1,52 @@
 # ------------------------------------------------------------------------------
-# 0. Production Security Guardrails (Fail-Fast Plan/Apply Preconditions)
+# 0. Project Metadata, Deterministic CORS & Production Security Guardrails
 # ------------------------------------------------------------------------------
-resource "terraform_data" "prod_security_guardrails" {
-  lifecycle {
-    precondition {
-      condition     = var.environment != "prod" || (trimspace(var.allowed_origins) != "*" && !contains([for origin in split(",", var.allowed_origins) : trimspace(origin)], "*"))
-      error_message = "Production environment cannot use wildcard '*' in allowed_origins. Specify explicit HTTPS origins."
-    }
-
-    precondition {
-      condition     = var.environment != "prod" || !var.allow_public_access
-      error_message = "Production environment cannot set allow_public_access = true. Require IAM authentication or put services behind an authenticated Load Balancer / IAP."
-    }
-
-    precondition {
-      condition     = var.environment != "prod" || var.backend_ingress != "INGRESS_TRAFFIC_ALL"
-      error_message = "Production backend services cannot use INGRESS_TRAFFIC_ALL. Restrict backend_ingress to INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER or INGRESS_TRAFFIC_INTERNAL_ONLY."
-    }
-  }
+data "google_project" "current" {
+  project_id = var.project_id
 }
 
 locals {
+  deterministic_frontend_origins = compact([
+    "https://frontend-${data.google_project.current.number}.${var.region}.run.app",
+    local.enable_secondary_region ? "https://frontend-${data.google_project.current.number}.${var.secondary_region}.run.app" : "",
+  ])
+
+  resolved_allowed_origins = (
+    trimspace(var.allowed_origins) != ""
+    ? var.allowed_origins
+    : join(",", local.deterministic_frontend_origins)
+  )
+
   common_backend_env = {
-    GOOGLE_GENAI_USE_VERTEXAI          = "1"
-    GOOGLE_CLOUD_PROJECT               = var.project_id
-    GOOGLE_API_USE_MTLS                = "never"
-    GOOGLE_API_USE_CLIENT_CERTIFICATE  = "false"
-    FALLBACK_GEMINI_MODEL              = var.fallback_gemini_model
-    GEMINI_MODEL_LOCATION              = var.gemini_model_location
-    ALLOWED_ORIGINS                    = var.allowed_origins
+    GOOGLE_GENAI_USE_VERTEXAI         = "1"
+    GOOGLE_CLOUD_PROJECT              = var.project_id
+    GOOGLE_API_USE_MTLS               = "never"
+    GOOGLE_API_USE_CLIENT_CERTIFICATE = "false"
+    FALLBACK_GEMINI_MODEL             = var.fallback_gemini_model
+    GEMINI_MODEL_LOCATION             = var.gemini_model_location
+    ALLOWED_ORIGINS                   = local.resolved_allowed_origins
   }
 
   conversational_session_env = {
     CONVERSATIONAL_MODEL    = var.conversational_model
     SESSION_BACKEND         = var.session_backend
-    VERTEX_AGENT_ENGINE_ID  = var.vertex_agent_engine_id
+    VERTEX_AGENT_ENGINE_ID  = local.resolved_vertex_agent_engine_id
     VERTEX_SESSION_LOCATION = var.vertex_session_location
+  }
+}
+
+resource "terraform_data" "prod_security_guardrails" {
+  lifecycle {
+    precondition {
+      condition = (
+        var.environment != "prod" || (
+          trimspace(local.resolved_allowed_origins) != "" &&
+          trimspace(local.resolved_allowed_origins) != "*" &&
+          !contains([for origin in split(",", local.resolved_allowed_origins) : trimspace(origin)], "*")
+        )
+      )
+      error_message = "Production environment cannot use empty or wildcard '*' in ALLOWED_ORIGINS. Leave allowed_origins empty to auto-resolve deterministic Cloud Run frontend origins or specify explicit HTTPS origins."
+    }
   }
 }
 

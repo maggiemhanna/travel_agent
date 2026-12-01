@@ -62,3 +62,13 @@ output "frontend_secondary_url" {
   description = "Warm secondary Cloud Run URL for frontend (null when secondary_region is disabled)."
   value       = var.deploy_cloud_run_services && local.enable_secondary_region ? module.frontend_secondary[0].uri : null
 }
+
+output "resolved_allowed_origins" {
+  description = "Effective ALLOWED_ORIGINS value injected into backend Cloud Run services (explicit override or deterministic frontend *.run.app origins)."
+  value       = local.resolved_allowed_origins
+}
+
+output "vertex_agent_engine_id" {
+  description = "Resolved Vertex AI Agent Engine ID used for ADK session persistence (null when session_backend is not 'vertex')."
+  value       = var.session_backend == "vertex" ? local.resolved_vertex_agent_engine_id : null
+}

@@ -147,7 +147,7 @@ variable "backend_timeout" {
 }
 
 variable "allowed_origins" {
-  description = "Comma-separated list of allowed CORS origins for backend services."
+  description = "Comma-separated list of allowed CORS origins for backend services. Leave empty to auto-resolve deterministic Cloud Run frontend *.run.app origins."
   type        = string
   default     = "*"
 }
