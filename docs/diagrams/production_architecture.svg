@@ -55,7 +55,7 @@
     CircuitBreaker | min=2..20 | 60s
   </text>
   <text x="145" y="327" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" fill="#64748b">
-    2 vCPU / 2Gi | Internal LB | IAM
+    2 vCPU / 2Gi | Locked CORS | SA
   </text>
 
   <!-- Primary Conversational -->
@@ -145,7 +145,7 @@
     Vertex AI Gemini &amp; Sessions
   </text>
   <text x="155" y="466" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" fill="#334155">
-    Primary: gemini-3.8-flash (eu-west9)
+    Primary: gemini-3.8-flash (global)
   </text>
   <text x="155" y="482" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10.5" fill="#2563eb">
     Backup: gemini-3.6-flash (CircuitBreaker)

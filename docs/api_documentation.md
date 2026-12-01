@@ -367,7 +367,7 @@ In production (`SESSION_BACKEND=vertex`), `conversational-app` persists multi-tu
   TOKEN="$(gcloud auth print-identity-token --audiences=https://flights-search-app-xyz.a.run.app)"
   curl -H "Authorization: Bearer ${TOKEN}" ...
   ```
-- **CORS:** Configured via comma-separated `ALLOWED_ORIGINS` (`*` locally; configurable via `allowed_origins` in Terraform `.tfvars`), exposing `X-API-Version`, `Deprecation`, and `Link`.
+- **CORS:** Configured via comma-separated `ALLOWED_ORIGINS` (`*` locally; in `staging` and `prod`, leaving `allowed_origins = ""` in Terraform auto-resolves deterministic `https://frontend-<project_number>.<region>.run.app` origins via `data.google_project.current.number` while `terraform_data.prod_security_guardrails` blocks wildcard `"*"` in `prod`), exposing `X-API-Version`, `Deprecation`, and `Link`.
 
 ### 5.3 Resilience, Failover & Error Handling
 

@@ -192,13 +192,13 @@ All runtime settings are externalized—**zero Python or JavaScript code edits**
    flights_search_model    = "gemini-3.8-flash"   # Baseline benchmark: gemini-3.5-flash-lite
    conversational_model    = "gemini-3.8-flash"
    fallback_gemini_model   = "gemini-3.6-flash"
-   gemini_model_location   = "europe-west9"       # Regional data residency in prod; "global" in dev/staging
+   gemini_model_location   = "global"             # Global Vertex AI routing for higher shared quota
    backend_timeout         = "60s"
-   backend_ingress         = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
-   allow_public_access     = false
-   allowed_origins         = "https://travel-agent.example.com"
-   session_backend         = "vertex"             # Durable VertexAiSessionService in prod; "in_memory" locally
-   vertex_agent_engine_id  = "<AGENT_ENGINE_ID>"
+   backend_ingress         = "INGRESS_TRAFFIC_ALL"
+   allow_public_access     = true                 # Direct browser-to-backend calls with zero proxy overhead
+   allowed_origins         = ""                   # Auto-resolved to deterministic primary + secondary *.run.app origins
+   session_backend         = "vertex"             # Durable VertexAiSessionService in staging & prod ("in_memory" in dev)
+   vertex_agent_engine_id  = ""                   # Auto-provisioned via deployment/terraform/sessions.tf when empty
    vertex_session_location = "europe-west9"
    ```
 2. Run the 50-scenario 10-metric GEAP evaluation (`python3 -m tests.eval.scripts.run_evaluation` in `conversational_app/`), commit, and promote through `staging` → `prod`.
@@ -288,8 +288,9 @@ REGION="europe-west4" SECONDARY_REGION="" ./deployment/deploy.sh prod
    [`versions.tf`](../deployment/terraform/versions.tf) defaults `prefix = "travel-agent/state"`, whereas Cloud Build pipelines use `travel-agent/dev`, `travel-agent/staging`, and `travel-agent/prod`. Omitting `prefix` during manual inspection points Terraform at a separate state path and triggers `409 AlreadyExists` errors.
 3. **Production `deletion_protection = true` & Modular Terraform `moved` Blocks:**
    [`cloud_run.tf`](../deployment/terraform/cloud_run.tf) and [`registry.tf`](../deployment/terraform/registry.tf) instantiate reusable child modules ([`modules/cloud_run_service/`](../deployment/terraform/modules/cloud_run_service/) and [`modules/artifact_registry/`](../deployment/terraform/modules/artifact_registry/)) with explicit `moved` blocks for zero-downtime state migration. `deletion_protection = true` is enforced automatically when `environment == "prod"`. Retiring or renaming a `prod` service requires setting `deletion_protection = false` in a first PR before removing the resource.
-4. **Hardened Production Security Guardrails (`terraform_data.prod_security_guardrails`):**
-   [`envs/prod.tfvars`](../deployment/terraform/envs/prod.tfvars) enforces `allow_public_access = false`, `backend_ingress = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"`, regional `gemini_model_location = "europe-west9"`, `session_backend = "vertex"`, and explicit `allowed_origins` (no wildcard `*`). Terraform preconditions in `terraform_data.prod_security_guardrails` fail `terraform plan`/`apply` immediately if anyone attempts to enable wildcard CORS, public unauthenticated backend access, or `INGRESS_TRAFFIC_ALL` on production backends.
+4. **Zero-Custom-Domain Locked-Down CORS & Auto-Provisioned Vertex AI Session Store:**
+   - `staging` and `prod` keep direct browser-to-backend Cloud Run calls (`allow_public_access = true`, `backend_ingress = "INGRESS_TRAFFIC_ALL"`) with zero proxy overhead while **eliminating wildcard `"*"` CORS**: leaving `allowed_origins = ""` instructs Terraform to deterministically compute primary and secondary `https://frontend-<project_number>.<region>.run.app` origins via `data.google_project.current.number`. Terraform preconditions in `terraform_data.prod_security_guardrails` fail `terraform plan`/`apply` immediately if anyone sets wildcard `"*"` (or empty resolved) CORS in `prod`.
+   - `staging` and `prod` also automatically provision a session-only `google_vertex_ai_reasoning_engine` resource via [`deployment/terraform/sessions.tf`](../deployment/terraform/sessions.tf) whenever `session_backend = "vertex"` and `vertex_agent_engine_id = ""`, automatically wiring `VERTEX_AGENT_ENGINE_ID` into `conversational-app` with zero manual ID configuration (`dev` uses `session_backend = "in_memory"`).
 
 ---
 

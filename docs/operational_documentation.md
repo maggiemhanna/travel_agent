@@ -88,9 +88,9 @@ Each environment runs inside its own isolated Google Cloud Project, provisioned 
 | **Backend CPU / Memory** | `2` vCPU / `2Gi` (`cpu_idle = true`) | `2` vCPU / `2Gi` (`cpu_idle = true`) | `2` vCPU / `2Gi` (`cpu_idle = false` when `min >= 1`) |
 | **Frontend CPU / Memory** | `1` vCPU / `512Mi` (`cpu_idle = true`) | `1` vCPU / `512Mi` (`cpu_idle = true`) | `1` vCPU / `512Mi` (`cpu_idle = true`) |
 | **Request Timeout** | `300s` | `300s` | `60s` (`backend_timeout = "60s"`) |
-| **Backend Ingress / Access** | `INGRESS_TRAFFIC_ALL` / Public | `INGRESS_TRAFFIC_ALL` / Public | `INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER` / `allow_public_access = false` |
-| **Vertex AI Model Location** | `global` | `global` | `europe-west9` (regional data residency) |
-| **Session Backend** | `in_memory` | `in_memory` | `vertex` (`VertexAiSessionService` in `europe-west9`) |
+| **Backend Ingress / Access** | `INGRESS_TRAFFIC_ALL` / Public | `INGRESS_TRAFFIC_ALL` / Public (locked-down deterministic `*.run.app` CORS) | `INGRESS_TRAFFIC_ALL` / Public (locked-down deterministic primary + secondary `*.run.app` CORS; `*` blocked) |
+| **Vertex AI Model Location** | `global` | `global` | `global` (shared global capacity for `gemini-3.8-flash` / `gemini-3.6-flash`) |
+| **Session Backend** | `in_memory` | `vertex` (auto-provisioned `google_vertex_ai_reasoning_engine` in `europe-west9`) | `vertex` (auto-provisioned `google_vertex_ai_reasoning_engine` in `europe-west9`) |
 | **Deletion Protection** | `false` | `false` | `true` (`deletion_protection = true`) |
 | **GCS State Bucket** | `gs://travel-agent-511710-tfstate` | `gs://travel-agent-staging-512211-tfstate` | `gs://travel-agent-prod-512211-tfstate` |
 | **Cloud Build State Prefix** | `travel-agent/dev` | `travel-agent/staging` | `travel-agent/prod` |
@@ -189,7 +189,7 @@ Every GCP project enforces strict **3-way Service Account separation** via [`dep
 | Identity | Service Account Email | Attached To | Granted IAM Roles | Hardening Controls |
 | :--- | :--- | :--- | :--- | :--- |
 | **CI/CD Runner** | `travel-agent-cicd@<PROJECT_ID>.iam.gserviceaccount.com` | Cloud Build pipelines & GitHub triggers | `serviceusage.serviceUsageAdmin`, `resourcemanager.projectIamAdmin`, `iam.serviceAccountAdmin`, `iam.serviceAccountUser`, `run.admin`, `artifactregistry.admin`, `cloudbuild.builds.editor`, `storage.admin`, `logging.logWriter` | Provisioned by `bootstrap.sh`; default Compute & Cloud Build SAs are stripped of all 9 admin roles plus `roles/editor` and `roles/owner` (`bootstrap.sh` Step 5). |
-| **Backend Runtime** | `travel-agent-runtime@<PROJECT_ID>.iam.gserviceaccount.com` | `flights-search-app`, `conversational-app` | `roles/aiplatform.user`, `roles/logging.logWriter`, `roles/cloudtrace.agent` | Runs as non-root OS user `appuser`; zero access to GCS `.tfstate`, Artifact Registry, or IAM. In `prod`, Terraform `terraform_data.prod_security_guardrails` enforces `allow_public_access = false`, `backend_ingress = "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"`, and explicit `allowed_origins` (no `*`). |
+| **Backend Runtime** | `travel-agent-runtime@<PROJECT_ID>.iam.gserviceaccount.com` | `flights-search-app`, `conversational-app` | `roles/aiplatform.user`, `roles/logging.logWriter`, `roles/cloudtrace.agent` | Runs as non-root OS user `appuser`; zero access to GCS `.tfstate`, Artifact Registry, or IAM. Direct browser-to-backend calls stay enabled (`allow_public_access = true`, `INGRESS_TRAFFIC_ALL`) while Terraform deterministically locks `ALLOWED_ORIGINS` to `https://frontend-<project_number>.<region>.run.app` and `terraform_data.prod_security_guardrails` blocks wildcard `"*"` CORS in `prod`. |
 | **Frontend Runtime** | `travel-agent-frontend@<PROJECT_ID>.iam.gserviceaccount.com` | `frontend` (Nginx) | `roles/logging.logWriter` **only** | Zero Vertex AI, storage, or backend IAM privileges. |
 
 ---

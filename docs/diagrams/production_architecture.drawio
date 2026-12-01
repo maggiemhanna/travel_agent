@@ -16,7 +16,7 @@
         <mxCell id="p-fe" value="&lt;b&gt;frontend (Nginx 1.27 :8080)&lt;/b&gt;&lt;br&gt;min=2, max=20 | 1 vCPU / 512Mi | Generates /env-config.js at boot" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#60a5fa;fontColor=#0f172a;" vertex="1" parent="primary-group">
           <mxGeometry x="18" y="38" width="410" height="50" as="geometry" />
         </mxCell>
-        <mxCell id="p-fs" value="&lt;b&gt;flights-search-app (:8080)&lt;/b&gt;&lt;br&gt;POST /api/v1/run-flights-search&lt;br&gt;CircuitBreaker | min=2..20 | 60s&lt;br&gt;2 vCPU / 2Gi | Internal LB | IAM" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#60a5fa;fontColor=#0f172a;" vertex="1" parent="primary-group">
+        <mxCell id="p-fs" value="&lt;b&gt;flights-search-app (:8080)&lt;/b&gt;&lt;br&gt;POST /api/v1/run-flights-search&lt;br&gt;CircuitBreaker | min=2..20 | 60s&lt;br&gt;2 vCPU / 2Gi | Locked CORS | SA" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#60a5fa;fontColor=#0f172a;" vertex="1" parent="primary-group">
           <mxGeometry x="18" y="102" width="198" height="86" as="geometry" />
         </mxCell>
         <mxCell id="p-conv" value="&lt;b&gt;conversational-app (:8080)&lt;/b&gt;&lt;br&gt;POST /api/v1/run-conversational&lt;br&gt;5-Agent Workflow + CircuitBreaker&lt;br&gt;Vertex Sessions | Contract Guard" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#60a5fa;fontColor=#0f172a;" vertex="1" parent="primary-group">
@@ -37,7 +37,7 @@
         <mxCell id="backing-group" value="Google Cloud Managed AI &amp; Stateful Platform Assets" style="swimlane;rounded=1;fillColor=#f1f5f9;strokeColor=#94a3b8;fontColor=#334155;fontStyle=1;startSize=28;" vertex="1" parent="1">
           <mxGeometry x="28" y="395" width="924" height="130" as="geometry" />
         </mxCell>
-        <mxCell id="b-vertex" value="&lt;b&gt;Vertex AI Gemini &amp; Sessions&lt;/b&gt;&lt;br&gt;Primary: gemini-3.8-flash (eu-west9)&lt;br&gt;Backup: gemini-3.6-flash (CircuitBreaker)&lt;br&gt;VertexAiSessionService (durable state)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#cbd5e1;fontColor=#0f172a;" vertex="1" parent="backing-group">
+        <mxCell id="b-vertex" value="&lt;b&gt;Vertex AI Gemini &amp; Sessions&lt;/b&gt;&lt;br&gt;Primary: gemini-3.8-flash (global)&lt;br&gt;Backup: gemini-3.6-flash (CircuitBreaker)&lt;br&gt;VertexAiSessionService (durable state)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#cbd5e1;fontColor=#0f172a;" vertex="1" parent="backing-group">
           <mxGeometry x="16" y="35" width="222" height="80" as="geometry" />
         </mxCell>
         <mxCell id="b-search" value="&lt;b&gt;Google Search Grounding&lt;/b&gt;&lt;br&gt;Live web verification for cabin&lt;br&gt;filter_smart sub-agent only" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#cbd5e1;fontColor=#0f172a;" vertex="1" parent="backing-group">
