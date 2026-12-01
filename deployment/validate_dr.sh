@@ -131,7 +131,7 @@ def parse_env_config(js_text: str) -> dict[str, str]:
     return dict(pairs)
 
 
-print("1️⃣  Probing /healthz and /readyz across Primary & Warm Secondary regions...")
+print("1️⃣  Probing readiness across Primary & Warm Secondary regions...")
 endpoints = [
     ("Primary Flights Search", p_flights),
     ("Primary Conversational", p_conv),
@@ -141,11 +141,14 @@ endpoints = [
     ("Secondary Frontend", s_front),
 ]
 for label, base_url in endpoints:
-    for path in ("/healthz", "/readyz"):
+    # Google Front End (GFE) reserves /healthz on external *.run.app URLs,
+    # so external probes check / and /readyz while localhost self-tests check /healthz and /readyz.
+    paths = ("/", "/readyz") if ".run.app" in base_url else ("/healthz", "/readyz")
+    for path in paths:
         status, _ = http_get(f"{base_url.rstrip('/')}{path}")
         if status != 200:
             raise SystemExit(f"❌ {label} {path} returned HTTP {status} (expected 200)")
-    print(f"   ✅ {label} ({base_url}) -> /healthz=200, /readyz=200")
+    print(f"   ✅ {label} ({base_url}) -> {', '.join(f'{p}=200' for p in paths)}")
 
 print("2️⃣  Validating symmetric cross-region fallback wiring in /env-config.js...")
 _, p_env_raw = http_get(f"{p_front.rstrip('/')}/env-config.js")
