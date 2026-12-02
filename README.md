@@ -41,6 +41,14 @@ Instead of relying on a single monolithic prompt or static form filters, the pla
     - [1. Availability Design](#1-availability-design)
     - [2. Graceful Degradation](#2-graceful-degradation)
     - [3. Failure & Recovery Testing](#3-failure--recovery-testing)
+  - [**VII. Scoping & Documentation**](#vii-scoping--documentation)
+    - [1. Problem Definition](#1-problem-definition)
+    - [2. Technical Scope & Constraints](#2-technical-scope--constraints)
+    - [3. Stakeholder Alignment & Success Criteria](#3-stakeholder-alignment--success-criteria)
+    - [4. System Design Artifacts](#4-system-design-artifacts)
+    - [5. Decision Records & Trade-Offs](#5-decision-records--trade-offs)
+    - [6. API Documentation](#6-api-documentation)
+    - [7. Operational Documentation](#7-operational-documentation)
 - [**Repository Structure**](#-repository-structure)
 - [**Local Setup & Prerequisites**](#-local-setup--prerequisites)
   - [1. Authenticate with Google Cloud & Configure `.env` Files](#1-authenticate-with-google-cloud--configure-env-files)
@@ -128,7 +136,7 @@ Instead of relying on a single monolithic prompt or static form filters, the pla
 
 ## 🏗 Cloud Architecture & Production Engineering Layers
 
-The platform is engineered for reproducible multi-environment deployment (`dev`, `staging`, `prod`) on **Google Cloud Platform (GCP)** across **6 architectural domains (`I`–`VI`) and 14 production engineering layers**:
+The platform is engineered for reproducible multi-environment deployment (`dev`, `staging`, `prod`) on **Google Cloud Platform (GCP)** across **7 architectural domains (`I`–`VII`) and 21 production engineering layers**:
 
 | Domain | Layer | Pillars & Focus Areas |
 | :--- | :--- | :--- |
@@ -147,6 +155,13 @@ The platform is engineered for reproducible multi-environment deployment (`dev`,
 | [**VI. Reliability & Resilience**](#vi-reliability--resilience) | [**1. Availability Design**](#1-availability-design) | Always-on backup containers in production, automatic backup Gemini model & safe updates that block broken releases, two-level health checks ("alive" vs. "ready"), and a warm secondary backup region with automatic browser failover & one-command regional recovery |
 | [**VI. Reliability & Resilience**](#vi-reliability--resilience) | [**2. Graceful Degradation**](#2-graceful-degradation) | Automatic repair of messy JSON replies, safe handling of plain-text replies, separate Flight Search and Chat failure boundaries, 3-step backend address fallback, automatic retries with backoff across all agents, and generous configurable request timeouts |
 | [**VI. Reliability & Resilience**](#vi-reliability--resilience) | [**3. Failure & Recovery Testing**](#3-failure--recovery-testing) | Simulated AI, network & regional outage tests, prompt-safety & flight-price protection checks, automated primary-to-secondary region failover drills, safe infrastructure state backup restore checks, and multi-user slowdown & incomplete-data testing |
+| [**VII. Scoping & Documentation**](#vii-scoping--documentation) | [**1. Problem Definition**](#1-problem-definition) | Clear articulation of traveler booking friction, turning search abandonment into a conversational AI opportunity, and expected business value |
+| [**VII. Scoping & Documentation**](#vii-scoping--documentation) | [**2. Technical Scope & Constraints**](#2-technical-scope--constraints) | Defined prototype capabilities, explicit out-of-scope boundaries and stretch goals, data assumptions, and upfront cloud architecture boundaries |
+| [**VII. Scoping & Documentation**](#vii-scoping--documentation) | [**3. Stakeholder Alignment & Success Criteria**](#3-stakeholder-alignment--success-criteria) | Joint sponsor and engineering squad alignment, business and technical success metrics, a 5-sprint delivery plan, and a phased path to production |
+| [**VII. Scoping & Documentation**](#vii-scoping--documentation) | [**4. System Design Artifacts**](#4-system-design-artifacts) | Cloud and production architecture diagrams, multi-agent workflow and data-flow diagrams, integration sequence diagrams, and editable diagram sources |
+| [**VII. Scoping & Documentation**](#vii-scoping--documentation) | [**5. Decision Records & Trade-Offs**](#5-decision-records--trade-offs) | Documented architectural rationale, model quality-versus-cost benchmark comparisons, and explicit scope trade-offs across domains |
+| [**VII. Scoping & Documentation**](#vii-scoping--documentation) | [**6. API Documentation**](#6-api-documentation) | Versioned API reference, saved OpenAPI 3.1 contract specifications checked in CI, multi-service integration guide, and JavaScript/Python SDK examples |
+| [**VII. Scoping & Documentation**](#vii-scoping--documentation) | [**7. Operational Documentation**](#7-operational-documentation) | Operational hub, deployment and rollback guides, nine production incident runbooks, engineer onboarding guide, and symptom-driven troubleshooting guide |
 
 ---
 
@@ -704,6 +719,73 @@ Rather than assuming backup models, regional failover, JSON repair, safety rules
 > - **User Database Backup & Restore (*Not Implemented — Not Relevant*):** Database backup and point-in-time user data recovery do not apply to this project because none of the services store user accounts, bookings, or chat history in a database—each request sends its current flight list and conversation history directly from the browser and is processed in temporary memory. Backup and restore testing therefore focuses on the project's stateful cloud assets: versioned Terraform infrastructure state files in Cloud Storage and previous container images in Artifact Registry.
 > - **Server-Level Chaos Agents (*Not Implemented — Not Relevant*):** Because all services run on fully managed serverless Google Cloud Run containers without underlying virtual machines or disks to manage, server-level chaos tools (such as killing operating-system processes or filling up hard drives) do not apply; instead, failures are simulated directly at the AI model, workflow, and regional network boundaries.
 > - **Scheduled Live Chaos Drills & Automatic Traffic Rollbacks (*Not Implemented — Relevant*):** While disaster-recovery and backup scripts run offline self-tests automatically on every Pull Request and can be run on demand against live environments, scheduled recurring failover drills in production and automatic revision rollbacks when error alerts spike are not yet set up and remain practical future additions.
+
+---
+
+## VII. [SCOPING & DOCUMENTATION]
+
+Before writing production code, the project established a shared business problem, clear system boundaries, stakeholder alignment, and a phased delivery roadmap—followed by living architecture diagrams, API contracts, and operational guides kept in sync with the codebase:
+
+### 1. Problem Definition
+
+- **Articulating the Business Problem:** Identifies why online travel shoppers hesitate or abandon bookings right after a flight search—including overwhelming lists of similar flights, difficulty expressing soft preferences (such as flexibility or cabin comfort), missing real-world filters (like carry-on allowance, Wi-Fi quality, or smaller airports), overlooked alternative dates or airports, and hard-to-compare fare rules.  
+  — *Documented in [Amadeus GenAI Build-With Prototype Scope Document](https://docs.google.com/document/d/1R_eqlNJEjkPxj6bgFXnXlCVwkTjdrPesrN8D7ZnuNsI/edit?usp=drivesdk&resourcekey=0-t1np3ZiTIQczDm3SDz7-pQ) (Company Overview & Problem Statement)*
+- **Translating Ambiguity into a Technical Opportunity:** Reframes post-search indecision into a non-intrusive conversational assistant layer that sits on top of existing flight search results—clarifying traveler intent across multiple turns and guiding users through filtering, external amenity research, or fresh trip ideas without replacing the underlying search engine.  
+  — *Documented in [Amadeus GenAI Build-With Prototype Scope Document](https://docs.google.com/document/d/1R_eqlNJEjkPxj6bgFXnXlCVwkTjdrPesrN8D7ZnuNsI/edit?usp=drivesdk&resourcekey=0-t1np3ZiTIQczDm3SDz7-pQ) (Project Overview & Goals, Solution Overview) & [`README.md`](README.md)*
+- **Documenting Customer Value & Unlocked Outcomes:** Captures what success unlocks—higher booking conversion and engagement for online travel agencies, a differentiated AI add-on that partners can offer with minimal disruption, and a reusable foundation for multi-agent travel journeys from inspiration to booking.  
+  — *Documented in [Amadeus GenAI Build-With Prototype Scope Document](https://docs.google.com/document/d/1R_eqlNJEjkPxj6bgFXnXlCVwkTjdrPesrN8D7ZnuNsI/edit?usp=drivesdk&resourcekey=0-t1np3ZiTIQczDm3SDz7-pQ) (Expected Outcome for Business)*
+
+---
+
+### 2. Technical Scope & Constraints
+
+- **Defined Prototype Capabilities & System Boundaries:** Specifies the core capabilities (reading search inputs and results, multi-turn preference refinement, hard filtering, smart filtering with external data, and inspiration/re-search) alongside explicit **out-of-scope boundaries** (no live partner customer-profile database, no automatic scroll/click triggers in the prototype, and simulated flight search instead of direct live agency integration) and **stretch goals** (cross-agent delegation, voice/image modalities, and real-time streaming).  
+  — *Documented in [Amadeus GenAI Build-With Prototype Scope Document](https://docs.google.com/document/d/1R_eqlNJEjkPxj6bgFXnXlCVwkTjdrPesrN8D7ZnuNsI/edit?usp=drivesdk&resourcekey=0-t1np3ZiTIQczDm3SDz7-pQ) (Functional Capabilities & Out of Scope)*
+- **Key Constraints, Data Assumptions & Upfront Architecture:** Documents data constraints up front—such as relying on sandbox search data, synthetic route priors, and session-scoped conversation memory rather than live customer profiles—and lays out the modular Google Cloud Run and Vertex AI component approach prior to implementation.  
+  — *Documented in [Amadeus GenAI Build-With Prototype Scope Document](https://docs.google.com/document/d/1R_eqlNJEjkPxj6bgFXnXlCVwkTjdrPesrN8D7ZnuNsI/edit?usp=drivesdk&resourcekey=0-t1np3ZiTIQczDm3SDz7-pQ) (Technical Components & Data Sources, Architectural Considerations & Guardrails & Assumptions) & [`docs/operational_documentation.md`](docs/operational_documentation.md)*
+
+---
+
+### 3. Stakeholder Alignment & Success Criteria
+
+- **Joint Governance & Ways of Working:** Records alignment between customer and Google executive sponsors, technical leads, and a shared co-development squad—defining each side's contributions, daily check-ins, end-of-sprint reviews and retrospectives, and a final executive demo.  
+  — *Documented in [Amadeus GenAI Build-With Prototype Scope Document](https://docs.google.com/document/d/1R_eqlNJEjkPxj6bgFXnXlCVwkTjdrPesrN8D7ZnuNsI/edit?usp=drivesdk&resourcekey=0-t1np3ZiTIQczDm3SDz7-pQ) (Engagement Details, Customer Contribution, Google Contribution & Ways of Working)*
+- **Defined Success & Acceptance Criteria:** Pairs business conversion and traveler-satisfaction goals with measurable operational and AI quality targets (response time, task success, routing accuracy, output safety, token usage, and cost), which are continuously tracked in the repository's 10-metric evaluation suite and experiment leaderboard.  
+  — *Documented in [Amadeus GenAI Build-With Prototype Scope Document](https://docs.google.com/document/d/1R_eqlNJEjkPxj6bgFXnXlCVwkTjdrPesrN8D7ZnuNsI/edit?usp=drivesdk&resourcekey=0-t1np3ZiTIQczDm3SDz7-pQ) (Evaluation & Monitoring Framework)*  
+  — *Verified in [`conversational_app/tests/eval/configs/eval_config.json`](conversational_app/tests/eval/configs/eval_config.json) & [`conversational_app/tests/eval/results/experiments_history.md`](conversational_app/tests/eval/results/experiments_history.md)*
+- **Phased Delivery Plan & Path to Production:** Breaks delivery into a 5-sprint prototype schedule (from environment setup and core workflow through prompt tuning, evaluation, and executive demo) followed by a structured **Path to Production** roadmap covering Infrastructure as Code, observability, runbooks, cost/latency guardrails, security hardening, and multi-region reliability.  
+  — *Documented in [Amadeus GenAI Build-With Prototype Scope Document](https://docs.google.com/document/d/1R_eqlNJEjkPxj6bgFXnXlCVwkTjdrPesrN8D7ZnuNsI/edit?usp=drivesdk&resourcekey=0-t1np3ZiTIQczDm3SDz7-pQ) (Sprint Plan & Path to Production)*
+
+---
+
+### 4. System Design Artifacts
+
+- **Architecture, Data-Flow & Sequence Diagrams:** Maintains visual diagrams covering the end-to-end Google Cloud architecture, multi-region production topology, multi-agent workflow and data routing graph, stateful multi-service request sequence, CI/CD release pipeline, incident response flow, and troubleshooting triage tree—complete with editable diagram source files alongside rendered previews.  
+  — *Implemented in [`docs/diagrams/gcp_cloud_architecture.svg`](docs/diagrams/gcp_cloud_architecture.svg), [`docs/diagrams/production_architecture.svg`](docs/diagrams/production_architecture.svg), [`docs/diagrams/adk_workflow_graph.svg`](docs/diagrams/adk_workflow_graph.svg), [`docs/diagrams/stateful_integration_sequence.svg`](docs/diagrams/stateful_integration_sequence.svg), [`docs/diagrams/cicd_release_pipeline.svg`](docs/diagrams/cicd_release_pipeline.svg), [`docs/diagrams/incident_response_flow.svg`](docs/diagrams/incident_response_flow.svg), [`docs/diagrams/triage_decision_tree.svg`](docs/diagrams/triage_decision_tree.svg), [`docs/diagrams/`](docs/diagrams/) (editable `.drawio` sources) & [`architecture.excalidraw`](architecture.excalidraw)*
+
+---
+
+### 5. Decision Records & Trade-Offs
+
+- **Documented Architectural Rationale & Empirical Model Trade-Offs:** Explains key design choices and alternatives considered—such as using a multi-agent workflow graph instead of a single oversized prompt, running chat specialists inside one service to avoid network hops, choosing global Vertex AI routing and locked-down Cloud Run origins without a custom domain, and comparing Gemini model options across quality, speed, and cost in the experiment leaderboard.  
+  — *Documented in [`README.md`](README.md), [`conversational_app/tests/eval/results/experiments_history.md`](conversational_app/tests/eval/results/experiments_history.md), [`docs/deployment_guide.md`](docs/deployment_guide.md) & [`docs/operational_documentation.md`](docs/operational_documentation.md)*
+
+> **Note on Unimplemented Pillars:**
+> - **Formal Standalone Architecture Decision Records (`docs/adr/`) (*Not Implemented — Relevant*):** While key trade-offs, alternatives, and rationale are documented across `README.md`, `experiments_history.md`, and the operational guides, numbered standalone ADR files in a dedicated `docs/adr/` directory are not yet maintained and remain a useful addition as the team grows.
+
+---
+
+### 6. API Documentation
+
+- **OpenAPI Specifications, Integration Guide & SDK Examples:** Provides a complete API reference covering all versioned endpoints, request and response formats, multi-turn session handling, error behavior, and copy-paste JavaScript and Python integration examples—backed by saved OpenAPI 3.1 contract files verified automatically on every Pull Request.  
+  — *Documented in [`docs/api_documentation.md`](docs/api_documentation.md), [`flights_search_app/openapi.json`](flights_search_app/openapi.json) & [`conversational_app/openapi.json`](conversational_app/openapi.json)*
+
+---
+
+### 7. Operational Documentation
+
+- **Deployment Guides, Runbooks, Onboarding & Troubleshooting:** Provides a central operational hub paired with a step-by-step deployment and rollback guide, nine production incident runbooks (covering outages, rollbacks, model failovers, regional failover drills, and quality regressions), a structured new-engineer onboarding guide, a symptom-driven troubleshooting guide, and dedicated frontend and load-testing guides.  
+  — *Documented in [`docs/operational_documentation.md`](docs/operational_documentation.md), [`docs/deployment_guide.md`](docs/deployment_guide.md), [`docs/runbooks.md`](docs/runbooks.md), [`docs/onboarding_guide.md`](docs/onboarding_guide.md), [`docs/troubleshooting_guide.md`](docs/troubleshooting_guide.md), [`frontend/README.md`](frontend/README.md) & [`tests/load/README.md`](tests/load/README.md)*
 
 ---
 
